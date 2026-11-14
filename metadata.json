@@ -1,0 +1,6 @@
+{
+  "name": "TCKK Report",
+  "description": "ระบบบันทึกรายงานช่างซ่อมบำรุง SCGP TCKK",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

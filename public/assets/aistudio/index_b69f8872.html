@@ -1,0 +1,1145 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>TCKK Technician Report - SCGP</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Sarabun:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    body { font-family: 'Sarabun', sans-serif; background-color: #f8fafc; margin: 0; padding: 0; }
+    .phone-frame {
+      width: 412px;
+      height: 860px;
+      border: 12px solid #1e293b;
+      border-radius: 44px;
+      box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.7);
+      position: relative;
+      overflow: hidden;
+      background: #f8fafc;
+      margin: 16px auto;
+    }
+    .full-mobile-frame {
+      width: 100%;
+      min-height: 100vh;
+      background: #f8fafc;
+    }
+    /* ปรับแถบเมนูด้านล่างให้กระชับ พอดีขอบล่าง ไม่สูงเกินไป */
+    .compact-bottom-nav {
+      padding-top: 6px;
+      padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 8px);
+    }
+    .safe-screen-content {
+      padding-bottom: 84px;
+    }
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col text-slate-800">
+
+  <!-- Notification Banner -->
+  <div id="notifyBanner" class="fixed top-0 left-0 right-0 z-50 transform -translate-y-full transition-transform duration-300 px-4 py-3 text-white font-medium text-center shadow-lg"></div>
+
+  <!-- Suite Bar ด้านบนสุด -->
+  <header class="w-full bg-slate-900 text-white px-3 py-2 flex flex-wrap items-center justify-between gap-2 border-b border-slate-700 sticky top-0 z-40">
+    <div class="flex items-center gap-2">
+      <div class="bg-red-600 text-white font-extrabold px-2 py-0.5 rounded text-xs tracking-wider shadow">SCGP</div>
+      <div>
+        <h1 class="font-bold text-sm leading-tight">TCKK Technician Report</h1>
+        <p class="text-[10px] text-slate-400">Maintenance_tckk / Report_Photos_TCKK</p>
+      </div>
+    </div>
+
+    <div class="flex items-center gap-1.5">
+      <div class="bg-slate-800 p-0.5 rounded-lg flex items-center text-[11px]">
+        <button id="btnTabletMode" onclick="setCanvasMode('full')" class="px-2 py-1 rounded bg-blue-600 text-white font-medium">เต็มจอ</button>
+        <button id="btnPhoneMode" onclick="setCanvasMode('phone')" class="px-2 py-1 rounded text-slate-300 hover:text-white">กรอบ 9:16</button>
+      </div>
+      <button onclick="syncFromGoogleSheet()" title="รีเฟรชข้อมูล" class="p-1.5 bg-slate-800 hover:bg-slate-700 rounded-lg text-xs">↻</button>
+      <button onclick="openSettingsModal()" title="ตั้งค่าเชื่อมต่อ Google Sheets" class="p-1.5 bg-slate-800 hover:bg-slate-700 rounded-lg text-xs">⚙️</button>
+    </div>
+  </header>
+
+  <!-- พื้นที่หน้าจอแอป -->
+  <main class="w-full flex-1 flex justify-center">
+    <div id="appContainer" class="full-mobile-frame flex flex-col transition-all duration-300">
+
+      <!-- แถบสถานะจำลองของสมาร์ตโฟน (ซ่อนในโหมดเต็มจอ) -->
+      <div id="phoneStatusBar" class="hidden bg-slate-900 text-white px-6 pt-2 pb-1.5 flex justify-between items-center text-xs select-none">
+        <span class="font-semibold">08:30</span>
+        <div class="w-24 h-4 bg-black rounded-full mx-auto"></div>
+        <div class="flex items-center gap-1.5">
+          <span>WiFi</span>
+          <span class="bg-emerald-500 text-black font-bold px-1 rounded text-[10px]">100%</span>
+        </div>
+      </div>
+
+      <!-- เนื้อหาหลักของแต่ละ Screen -->
+      <div id="screenContent" class="flex-1 overflow-y-auto no-scrollbar flex flex-col bg-slate-100 safe-screen-content">
+
+        <!-- ================= SCREEN 1: BrowseScreen1 ================= -->
+        <section id="BrowseScreen1" class="flex-1 flex flex-col">
+          <div class="bg-blue-700 text-white px-4 py-2.5 flex items-center justify-between shadow">
+            <div>
+              <h2 class="font-bold text-base">รายการใบงานซ่อมบำรุง</h2>
+              <p class="text-xs text-blue-200" id="totalCountLabel">กำลังโหลดข้อมูล...</p>
+            </div>
+            <div class="flex items-center gap-1.5">
+              <button onclick="syncFromGoogleSheet()" class="p-2 bg-blue-600 hover:bg-blue-500 rounded-lg text-xs" title="Refresh">↻</button>
+              <button onclick="toggleSortOrder()" class="p-2 bg-blue-600 hover:bg-blue-500 rounded-lg text-xs font-bold" title="Sort">⇅</button>
+              <button onclick="openCreateForm()" class="px-3 py-1.5 bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold rounded-lg text-xs shadow flex items-center gap-1">
+                <span>+</span> สร้างใบงาน
+              </button>
+            </div>
+          </div>
+
+          <!-- กล่องค้นหา TextSearchBox1 พร้อมปุ่มกด "ค้นหา" และปุ่ม "ล้างค่า" ชัดเจน -->
+          <div class="bg-white p-3 border-b border-slate-200 space-y-2 shadow-sm">
+            <div class="flex gap-1.5">
+              <input type="text" id="searchInput" oninput="renderBrowseGallery()" onkeydown="if(event.key==='Enter') renderBrowseGallery()" placeholder="🔍 พิมพ์รหัสใบงาน, อาการเสีย, ชื่อช่าง, อะไหล่..." class="flex-1 px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500" />
+              <button type="button" onclick="renderBrowseGallery()" class="px-3.5 py-2 bg-blue-600 hover:bg-blue-500 active:bg-blue-700 text-white font-bold rounded-lg text-xs shadow flex items-center gap-1 whitespace-nowrap">
+                🔍 ค้นหา
+              </button>
+              <button type="button" onclick="clearAllFilters()" title="ล้างตัวกรองทั้งหมด" class="px-2.5 py-2 bg-slate-200 hover:bg-slate-300 text-slate-700 font-bold rounded-lg text-xs whitespace-nowrap">
+                ล้าง
+              </button>
+            </div>
+
+            <div class="grid grid-cols-3 gap-2">
+              <input type="date" id="filterDate" onchange="renderBrowseGallery()" class="px-2 py-1.5 text-xs border border-slate-300 rounded-lg bg-white" />
+              <select id="filterOperator" onchange="renderBrowseGallery()" class="px-2 py-1.5 text-xs border border-slate-300 rounded-lg bg-white">
+                <option value="">👤 ช่างทั้งหมด</option>
+              </select>
+              <select id="filterMachine" onchange="renderBrowseGallery()" class="px-2 py-1.5 text-xs border border-slate-300 rounded-lg bg-white">
+                <option value="">⚙️ เครื่องจักรทั้งหมด</option>
+              </select>
+            </div>
+
+            <!-- แถบตัวกรองสถานะ -->
+            <div class="flex gap-1.5 overflow-x-auto no-scrollbar pt-1" id="statusFilterBar">
+              <button onclick="setStatusFilter('ทั้งหมด')" class="status-chip px-3 py-1 rounded-full text-xs font-semibold bg-blue-600 text-white whitespace-nowrap">ทั้งหมด</button>
+              <button onclick="setStatusFilter('ซ่อมเสร็จสมบูรณ์')" class="status-chip px-3 py-1 rounded-full text-xs font-semibold bg-slate-200 text-slate-700 whitespace-nowrap">ซ่อมเสร็จสมบูรณ์</button>
+              <button onclick="setStatusFilter('ซ่อมชั่วคราว')" class="status-chip px-3 py-1 rounded-full text-xs font-semibold bg-slate-200 text-slate-700 whitespace-nowrap">ซ่อมชั่วคราว</button>
+              <button onclick="setStatusFilter('รออะไหล่')" class="status-chip px-3 py-1 rounded-full text-xs font-semibold bg-slate-200 text-slate-700 whitespace-nowrap">รออะไหล่</button>
+              <button onclick="setStatusFilter('รอดำเนินการ')" class="status-chip px-3 py-1 rounded-full text-xs font-semibold bg-slate-200 text-slate-700 whitespace-nowrap">รอดำเนินการ</button>
+            </div>
+          </div>
+
+          <!-- รายการใบงาน BrowseGallery1 -->
+          <div id="BrowseGallery1" class="p-3 space-y-2.5 flex-1"></div>
+
+          <!-- ปุ่มส่งออก CSV -->
+          <div class="p-3 bg-white border-t border-slate-200 flex justify-between items-center">
+            <span class="text-xs text-slate-500">ฐานข้อมูล: TCKK_Technician_Report_DB</span>
+            <button onclick="exportCSV()" class="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-500 text-white rounded-lg text-xs font-semibold">📥 ส่งออก Excel/CSV</button>
+          </div>
+        </section>
+
+        <!-- ================= SCREEN 2: EditScreen1 (สร้าง/แก้ไขใบงาน) ================= -->
+        <section id="EditScreen1" class="hidden flex-1 flex flex-col">
+          <div class="bg-slate-800 text-white px-4 py-2.5 flex items-center justify-between sticky top-0 z-20">
+            <button onclick="switchScreen('BrowseScreen1')" class="w-8 h-8 rounded-full bg-slate-700 hover:bg-slate-600 flex items-center justify-center font-bold">✕</button>
+            <h2 id="formTitle" class="font-bold text-base">สร้างใบงานแจ้งซ่อม</h2>
+            <button onclick="saveReportAndDownloadJPG()" class="w-8 h-8 rounded-full bg-emerald-500 hover:bg-emerald-400 text-slate-950 flex items-center justify-center font-extrabold shadow">✓</button>
+          </div>
+
+          <form id="reportForm" onsubmit="event.preventDefault(); saveReportAndDownloadJPG();" class="p-3 space-y-3 flex-1">
+            <input type="hidden" id="f_Report_ID" />
+
+            <!-- 1. ข้อมูลทั่วไป -->
+            <div class="bg-white p-3.5 rounded-xl shadow-sm border border-slate-200 space-y-3">
+              <h3 class="font-bold text-sm text-blue-700 border-b pb-1.5">1. ข้อมูลทั่วไป</h3>
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                <div>
+                  <label class="block text-xs font-semibold text-slate-600 mb-1">วันที่แจ้งซ่อม *</label>
+                  <input type="date" id="f_Report_Date" required class="w-full px-2.5 py-2 text-sm border rounded-lg bg-white" />
+                </div>
+
+                <!-- ตัวเลือกเวลาแจ้งซ่อมแบบ Dropdown (ชม. : นาที) ใช้งานง่าย ไม่ต้องหมุนเข็มนาฬิกา -->
+                <div>
+                  <div class="flex justify-between items-center mb-1">
+                    <label class="text-xs font-semibold text-slate-600">เวลาแจ้งซ่อม (24 ชม.) *</label>
+                    <button type="button" onclick="setNowTime('Report')" class="text-[11px] text-blue-600 font-bold bg-blue-50 px-2 py-0.5 rounded border border-blue-200">⌚ เวลาปัจจุบัน</button>
+                  </div>
+                  <div class="flex items-center gap-1">
+                    <select id="f_Report_Time_H" class="flex-1 px-2 py-2 text-sm font-bold text-center border rounded-lg bg-slate-50 focus:ring-2 focus:ring-blue-500"></select>
+                    <span class="font-extrabold text-slate-600">:</span>
+                    <select id="f_Report_Time_M" class="flex-1 px-2 py-2 text-sm font-bold text-center border rounded-lg bg-slate-50 focus:ring-2 focus:ring-blue-500"></select>
+                    <span class="text-xs text-slate-500 ml-0.5">น.</span>
+                  </div>
+                </div>
+              </div>
+
+              <div>
+                <label class="block text-xs font-semibold text-slate-600 mb-1">ประเภทงานซ่อม *</label>
+                <select id="f_Job_Type" class="w-full px-2.5 py-2 text-sm border rounded-lg font-semibold bg-white">
+                  <option value="CM">CM (ซ่อมตามอาการ)</option>
+                  <option value="PM">PM (ซ่อมบำรุงตามแผน)</option>
+                  <option value="EM">EM (ซ่อมฉุกเฉิน)</option>
+                  <option value="IM">IM (ปรับปรุงเครื่องจักร)</option>
+                </select>
+              </div>
+
+              <!-- ผู้ปฏิบัติงาน (เลือกได้หลายคน) -->
+              <div>
+                <div class="flex justify-between items-center mb-1.5">
+                  <label class="text-xs font-semibold text-slate-600">ผู้ปฏิบัติงาน * <span class="text-blue-600 font-normal">(แตะเลือกได้หลายคน)</span></label>
+                  <span id="selectedOpCount" class="text-[11px] font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200">เลือกแล้ว 1 คน</span>
+                </div>
+                <div id="operatorMultiSelect" class="flex flex-wrap gap-1.5 p-2.5 bg-slate-50 border border-slate-200 rounded-xl"></div>
+                <input type="text" id="f_Operator_Custom" oninput="updateSelectedOperatorDisplay()" placeholder="ระบุชื่อผู้ปฏิบัติงานอื่นๆ (คั่นด้วย , เช่น สมชาย, สมศักดิ์)" class="hidden mt-2 w-full px-3 py-2 text-xs border border-amber-400 bg-amber-50 rounded-lg focus:outline-none focus:ring-2 focus:ring-amber-500" />
+                <div class="mt-1.5 text-[11px] text-slate-600 bg-blue-50/70 px-2.5 py-1.5 rounded-lg border border-blue-100">
+                  <span class="font-semibold text-blue-800">รายชื่อที่เลือก:</span>
+                  <span id="selectedOperatorSummary" class="font-bold text-slate-800">Jara</span>
+                </div>
+              </div>
+            </div>
+
+            <!-- 2. ข้อมูลเครื่องจักร / อุปกรณ์ (Machine / Asset) -->
+            <div class="bg-white p-3.5 rounded-xl shadow-sm border border-slate-200 space-y-3">
+              <h3 class="font-bold text-sm text-blue-700 border-b pb-1.5">2. ข้อมูลเครื่องจักร / อุปกรณ์ (Machine / Asset)</h3>
+              <div>
+                <label class="block text-xs font-semibold text-slate-600 mb-1">ชื่อเครื่องจักร *</label>
+                <select id="f_Machine_Name" onchange="onMachineChange()" class="w-full px-2.5 py-2 text-sm border rounded-lg font-medium bg-white"></select>
+              </div>
+              <input type="text" id="f_Machine_Custom" placeholder="ระบุชื่อเครื่องจักรอื่นๆ..." class="hidden w-full px-3 py-2 text-sm border border-amber-400 bg-amber-50 rounded-lg" />
+
+              <div>
+                <label class="block text-xs font-semibold text-slate-600 mb-1">ตัวเลือก Unit *</label>
+                <select id="f_Unit" onchange="toggleCustomInput('f_Unit', 'f_Unit_Custom')" class="w-full px-2.5 py-2 text-sm border rounded-lg bg-white"></select>
+              </div>
+              <input type="text" id="f_Unit_Custom" placeholder="ระบุชื่อ Unit อื่นๆ..." class="hidden w-full px-3 py-2 text-sm border border-amber-400 bg-amber-50 rounded-lg" />
+
+              <div>
+                <label class="block text-xs font-semibold text-slate-600 mb-1">สถานะ (Status) *</label>
+                <select id="f_Status" onchange="toggleCustomInput('f_Status', 'f_Status_Custom')" class="w-full px-2.5 py-2 text-sm border rounded-lg font-medium bg-white"></select>
+              </div>
+              <input type="text" id="f_Status_Custom" placeholder="ระบุสถานะอื่นๆ..." class="hidden w-full px-3 py-2 text-sm border border-amber-400 bg-amber-50 rounded-lg" />
+            </div>
+
+            <!-- 3. รายละเอียดปัญหาและการแก้ไข -->
+            <div class="bg-white p-3.5 rounded-xl shadow-sm border border-slate-200 space-y-3">
+              <h3 class="font-bold text-sm text-blue-700 border-b pb-1.5">3. รายละเอียดปัญหาและการแก้ไข</h3>
+              <div>
+                <label class="block text-xs font-semibold text-slate-600 mb-1">อาการเสีย / ปัญหาที่พบ *</label>
+                <textarea id="f_Problem" rows="2" required placeholder="ระบุอาการเสีย หรือปัญหาที่พบ..." class="w-full px-3 py-2 text-sm border rounded-lg"></textarea>
+              </div>
+              <div>
+                <label class="block text-xs font-semibold text-slate-600 mb-1">สาเหตุของปัญหาที่ตรวจพบ *</label>
+                <textarea id="f_Root_Cause" rows="2" required placeholder="ระบุสาเหตุที่ทำให้เครื่องจักรขัดข้อง..." class="w-full px-3 py-2 text-sm border rounded-lg"></textarea>
+              </div>
+              <div>
+                <label class="block text-xs font-semibold text-slate-600 mb-1">วิธีการแก้ไขและผลการปฏิบัติงาน *</label>
+                <textarea id="f_Action_Taken" rows="2" required placeholder="ระบุวิธีการแก้ไขและผลการปฏิบัติงาน..." class="w-full px-3 py-2 text-sm border rounded-lg"></textarea>
+              </div>
+            </div>
+
+            <!-- 4. เวลาซ่อม และรายการอะไหล่ (ใช้ตัวเลือกเวลาแบบ ชม. : นาที ใช้ง่าย ไม่ใช้หน้าปัดนาฬิกา) -->
+            <div class="bg-white p-3.5 rounded-xl shadow-sm border border-slate-200 space-y-3">
+              <h3 class="font-bold text-sm text-blue-700 border-b pb-1.5">4. เวลาซ่อม และอะไหล่ที่ใช้</h3>
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div class="p-2.5 rounded-lg bg-slate-50 border border-slate-200">
+                  <div class="flex justify-between items-center mb-1">
+                    <label class="text-xs font-semibold text-slate-700">เวลาเริ่มปฏิบัติงาน *</label>
+                    <button type="button" onclick="setNowTime('Start')" class="text-[11px] text-blue-600 font-bold bg-white px-2 py-0.5 rounded border border-blue-200">⌚ ตอนนี้</button>
+                  </div>
+                  <div class="flex items-center gap-1">
+                    <select id="f_Start_Time_H" onchange="calcDuration()" class="flex-1 px-2 py-2 text-sm font-bold text-center border rounded-lg bg-white"></select>
+                    <span class="font-extrabold text-slate-600">:</span>
+                    <select id="f_Start_Time_M" onchange="calcDuration()" class="flex-1 px-2 py-2 text-sm font-bold text-center border rounded-lg bg-white"></select>
+                    <span class="text-xs text-slate-500">น.</span>
+                  </div>
+                </div>
+
+                <div class="p-2.5 rounded-lg bg-slate-50 border border-slate-200">
+                  <div class="flex justify-between items-center mb-1">
+                    <label class="text-xs font-semibold text-slate-700">เวลาเสร็จสิ้น *</label>
+                    <button type="button" onclick="setNowTime('End')" class="text-[11px] text-emerald-700 font-bold bg-white px-2 py-0.5 rounded border border-emerald-200">⌚ ตอนนี้</button>
+                  </div>
+                  <div class="flex items-center gap-1">
+                    <select id="f_End_Time_H" onchange="calcDuration()" class="flex-1 px-2 py-2 text-sm font-bold text-center border rounded-lg bg-white"></select>
+                    <span class="font-extrabold text-slate-600">:</span>
+                    <select id="f_End_Time_M" onchange="calcDuration()" class="flex-1 px-2 py-2 text-sm font-bold text-center border rounded-lg bg-white"></select>
+                    <span class="text-xs text-slate-500">น.</span>
+                  </div>
+                </div>
+              </div>
+
+              <div class="grid grid-cols-2 gap-2.5">
+                <div>
+                  <label class="block text-xs font-semibold text-slate-600 mb-1">เวลาเครื่องหยุด / ผลรวม (นาที)</label>
+                  <input type="number" id="f_Total_Duration_Mins" min="0" placeholder="คำนวณอัตโนมัติ" class="w-full px-2.5 py-2 text-sm border rounded-lg bg-slate-50 font-bold text-blue-700" />
+                </div>
+                <div>
+                  <label class="block text-xs font-semibold text-slate-600 mb-1">เวลา Breakdown (นาที) <span class="text-slate-400 font-normal">(ไม่บังคับ)</span></label>
+                  <input type="number" id="f_Breakdown_Mins" min="0" placeholder="เว้นว่างได้ (ค่าเริ่มต้น 0)" class="w-full px-2.5 py-2 text-sm border rounded-lg font-bold text-red-600" />
+                </div>
+              </div>
+
+              <div>
+                <label class="block text-xs font-semibold text-slate-600 mb-1">รายการอะไหล่ที่ใช้</label>
+                <textarea id="f_Spare_Parts" rows="2" placeholder="พิมพ์รายการอะไหล่ที่ใช้..." class="w-full px-3 py-2 text-sm border rounded-lg"></textarea>
+              </div>
+            </div>
+
+            <!-- 5. ภาพถ่ายประกอบงาน (สูงสุดอย่างละ 10 ภาพ) -->
+            <div class="bg-white p-3.5 rounded-xl shadow-sm border border-slate-200 space-y-3">
+              <h3 class="font-bold text-sm text-blue-700 border-b pb-1.5">5. ภาพถ่ายประกอบงาน (สูงสุด 10 ภาพ/หมวด)</h3>
+              <div>
+                <div class="flex justify-between items-center mb-1">
+                  <label class="text-xs font-semibold text-slate-600">ภาพก่อนซ่อม (<span id="beforeCount">0</span>/10)</label>
+                  <label class="px-2.5 py-1 bg-blue-50 text-blue-700 rounded-lg text-xs font-semibold cursor-pointer border border-blue-200">
+                    📷 ถ่ายภาพ / เลือกรูป
+                    <input type="file" accept="image/*" multiple onchange="handleImageUpload(event, 'before')" class="hidden" />
+                  </label>
+                </div>
+                <div id="previewBefore" class="grid grid-cols-5 gap-1.5 pt-1"></div>
+              </div>
+
+              <div class="border-t pt-2">
+                <div class="flex justify-between items-center mb-1">
+                  <label class="text-xs font-semibold text-slate-600">ภาพหลังซ่อม (<span id="afterCount">0</span>/10)</label>
+                  <label class="px-2.5 py-1 bg-emerald-50 text-emerald-700 rounded-lg text-xs font-semibold cursor-pointer border border-emerald-200">
+                    📷 ถ่ายภาพ / เลือกรูป
+                    <input type="file" accept="image/*" multiple onchange="handleImageUpload(event, 'after')" class="hidden" />
+                  </label>
+                </div>
+                <div id="previewAfter" class="grid grid-cols-5 gap-1.5 pt-1"></div>
+              </div>
+            </div>
+
+            <!-- ปุ่มบันทึกใบรายงาน -->
+            <button type="submit" class="w-full py-3.5 bg-emerald-600 hover:bg-emerald-500 text-white font-bold rounded-xl shadow-lg text-base flex items-center justify-center gap-2">
+              <span>💾 บันทึกใบรายงาน (พร้อมเซฟไฟล์ .JPG ลงเครื่อง)</span>
+            </button>
+          </form>
+        </section>
+
+        <!-- ================= SCREEN 3: DetailScreen1 ================= -->
+        <section id="DetailScreen1" class="hidden flex-1 flex flex-col">
+          <div class="bg-slate-800 text-white px-3 py-2.5 flex items-center justify-between sticky top-0 z-20">
+            <button onclick="switchScreen('BrowseScreen1')" class="px-2.5 py-1 bg-slate-700 rounded-lg text-xs font-semibold">← กลับ</button>
+            <div class="flex items-center gap-1.5">
+              <button onclick="editCurrentReport()" title="แก้ไข" class="p-1.5 bg-slate-700 hover:bg-slate-600 rounded-lg text-xs">✏️</button>
+              <button onclick="downloadReportAsJPG(false)" title="เซฟเป็น .JPG ลงโทรศัพท์" class="px-2.5 py-1.5 bg-blue-600 hover:bg-blue-500 rounded-lg text-xs font-bold">📥 เซฟ .JPG</button>
+              <button onclick="shareReportToLine()" title="แชร์รูป .JPG ไปยัง LINE" class="px-2.5 py-1.5 bg-[#06C755] hover:bg-[#05b34c] text-white rounded-lg text-xs font-bold flex items-center gap-1">
+                <span>แชร์เข้า LINE</span>
+              </button>
+              <button onclick="deleteCurrentReport()" title="ลบ" class="p-1.5 bg-red-600 hover:bg-red-500 rounded-lg text-xs">🗑️</button>
+            </div>
+          </div>
+
+          <div class="p-3 space-y-3 flex-1">
+            <div id="reportCardCapture" class="bg-white p-4 rounded-xl shadow border border-slate-300 space-y-3 text-slate-800">
+              <div class="flex justify-between items-center border-b-2 border-slate-800 pb-2.5">
+                <div class="flex items-center gap-2.5">
+                  <div class="bg-red-600 text-white font-extrabold px-2.5 py-1 rounded text-sm">SCGP</div>
+                  <div>
+                    <h2 class="font-extrabold text-base text-slate-900">ใบรายงานการซ่อมบำรุง (Technician Report)</h2>
+                    <p class="text-[11px] text-slate-500">โรงงาน TCKK | รหัสใบงาน: <span id="d_Report_ID" class="font-bold text-slate-800"></span></p>
+                  </div>
+                </div>
+                <span id="d_Status_Badge" class="px-2.5 py-1 rounded-full text-xs font-bold"></span>
+              </div>
+
+              <div class="grid grid-cols-2 gap-2 text-xs bg-slate-50 p-2.5 rounded-lg border border-slate-200">
+                <div><span class="text-slate-500">วันที่แจ้งซ่อม:</span> <strong id="d_Date_Time"></strong></div>
+                <div><span class="text-slate-500">ประเภทงาน:</span> <strong id="d_Job_Type"></strong></div>
+                <div><span class="text-slate-500">เครื่องจักร:</span> <strong id="d_Machine" class="text-blue-700"></strong></div>
+                <div><span class="text-slate-500">Unit:</span> <strong id="d_Unit" class="text-blue-700"></strong></div>
+                <div class="col-span-2"><span class="text-slate-500">ผู้ปฏิบัติงาน:</span> <strong id="d_Operator" class="text-slate-900"></strong></div>
+                <div><span class="text-slate-500">เวลาเริ่ม-เสร็จ:</span> <strong id="d_Start_End"></strong></div>
+                <div><span class="text-slate-500">เวลาเครื่องหยุดรวม:</span> <strong id="d_Duration" class="text-blue-700"></strong> นาที</div>
+                <div class="col-span-2"><span class="text-slate-500">เวลา Breakdown:</span> <strong id="d_Breakdown" class="text-red-600"></strong> นาที</div>
+              </div>
+
+              <div class="space-y-2 text-xs">
+                <div class="p-2.5 rounded-lg bg-red-50/60 border border-red-200">
+                  <div class="font-bold text-red-800 mb-0.5">อาการเสีย / ปัญหาที่พบ:</div>
+                  <div id="d_Problem" class="text-slate-800 whitespace-pre-line"></div>
+                </div>
+                <div class="p-2.5 rounded-lg bg-amber-50/60 border border-amber-200">
+                  <div class="font-bold text-amber-900 mb-0.5">สาเหตุของปัญหา (Root Cause):</div>
+                  <div id="d_Root_Cause" class="text-slate-800 whitespace-pre-line"></div>
+                </div>
+                <div class="p-2.5 rounded-lg bg-emerald-50/60 border border-emerald-200">
+                  <div class="font-bold text-emerald-900 mb-0.5">วิธีการแก้ไขและผลการปฏิบัติงาน (Action Taken):</div>
+                  <div id="d_Action_Taken" class="text-slate-800 whitespace-pre-line"></div>
+                </div>
+                <div class="p-2.5 rounded-lg bg-slate-50 border border-slate-200">
+                  <div class="font-bold text-slate-700 mb-0.5">รายการอะไหล่ที่ใช้:</div>
+                  <div id="d_Spare_Parts" class="text-slate-800 whitespace-pre-line"></div>
+                </div>
+              </div>
+
+              <div class="grid grid-cols-2 gap-2.5 pt-1">
+                <div class="border border-slate-200 rounded-lg p-2">
+                  <div class="text-xs font-bold text-slate-700 mb-1.5">📷 ภาพก่อนซ่อม</div>
+                  <div id="d_Photos_Before" class="grid grid-cols-2 gap-1.5"></div>
+                </div>
+                <div class="border border-slate-200 rounded-lg p-2">
+                  <div class="text-xs font-bold text-slate-700 mb-1.5">📷 ภาพหลังซ่อม</div>
+                  <div id="d_Photos_After" class="grid grid-cols-2 gap-1.5"></div>
+                </div>
+              </div>
+            </div>
+
+            <div class="grid grid-cols-2 gap-2">
+              <button onclick="downloadReportAsJPG(false)" class="py-3 bg-blue-600 hover:bg-blue-500 text-white font-bold rounded-xl text-sm shadow">
+                📥 ดาวน์โหลดใบงาน .JPG
+              </button>
+              <button onclick="shareReportToLine()" class="py-3 bg-[#06C755] hover:bg-[#05b34c] text-white font-bold rounded-xl text-sm shadow">
+                💬 ส่งรูปใบงาน .JPG เข้า LINE
+              </button>
+            </div>
+          </div>
+        </section>
+
+        <!-- ================= SCREEN 4: AnalyticsScreen1 ================= -->
+        <section id="AnalyticsScreen1" class="hidden flex-1 flex flex-col p-3 space-y-3">
+          <h2 class="font-bold text-base text-slate-800">สรุปสถิติงานซ่อมบำรุง (Analytics KPI)</h2>
+          <div class="grid grid-cols-2 gap-2.5">
+            <div class="bg-white p-3 rounded-xl border border-slate-200 shadow-sm">
+              <div class="text-xs text-slate-500">จำนวนใบงานทั้งหมด</div>
+              <div id="kpiTotal" class="text-2xl font-extrabold text-blue-700">0</div>
+            </div>
+            <div class="bg-white p-3 rounded-xl border border-slate-200 shadow-sm">
+              <div class="text-xs text-slate-500">อัตราความสำเร็จ</div>
+              <div id="kpiSuccessRate" class="text-2xl font-extrabold text-emerald-600">0%</div>
+            </div>
+          </div>
+
+          <div class="bg-white p-3.5 rounded-xl border border-slate-200 shadow-sm space-y-2">
+            <h3 class="text-xs font-bold text-slate-700">สัดส่วนประเภทงานซ่อม (CM / PM / EM / IM)</h3>
+            <div id="kpiJobTypes" class="space-y-1.5 text-xs"></div>
+          </div>
+
+          <div class="bg-white p-3.5 rounded-xl border border-slate-200 shadow-sm space-y-2">
+            <h3 class="text-xs font-bold text-slate-700">5 อันดับเครื่องจักรที่มี Downtime สูงสุด (นาที)</h3>
+            <div id="kpiTopMachines" class="space-y-2 text-xs"></div>
+          </div>
+        </section>
+
+      </div>
+
+      <!-- เมนูนำทางด้านล่าง (ปรับลดความสูงให้พอดีขอบล่าง ไม่ลอยสูงเกินไป) -->
+      <nav class="fixed bottom-0 left-0 right-0 bg-white border-t border-slate-200 px-2 compact-bottom-nav flex justify-around items-center text-[11px] font-bold z-30 shadow-[0_-2px_10px_rgba(0,0,0,0.06)]">
+        <button id="navBrowse" onclick="switchScreen('BrowseScreen1')" class="flex-1 py-1 mx-1 rounded-lg flex flex-col items-center bg-blue-50 text-blue-700">
+          <span class="text-sm leading-none mb-0.5">📋</span><span>รายการใบงาน</span>
+        </button>
+        <button id="navCreate" onclick="openCreateForm()" class="flex-1 py-1 mx-1 rounded-lg flex flex-col items-center text-slate-600 hover:bg-slate-100">
+          <span class="text-sm leading-none mb-0.5">➕</span><span>สร้างใบงาน</span>
+        </button>
+        <button id="navAnalytics" onclick="switchScreen('AnalyticsScreen1')" class="flex-1 py-1 mx-1 rounded-lg flex flex-col items-center text-slate-600 hover:bg-slate-100">
+          <span class="text-sm leading-none mb-0.5">📊</span><span>สถิติ KPI</span>
+        </button>
+      </nav>
+    </div>
+  </main>
+
+  <!-- Modal ตั้งค่าเชื่อมต่อ Google Sheets -->
+  <div id="settingsModal" class="hidden fixed inset-0 bg-black/60 z-50 flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-md w-full p-5 space-y-3 shadow-2xl">
+      <h3 class="font-bold text-base text-slate-900">⚙️ ตั้งค่าการเชื่อมโยงระบบ Google Sheets</h3>
+      <p class="text-xs text-slate-600">
+        วางลิงก์ <strong>Web App URL</strong> ที่ได้จากการ Deploy Google Apps Script เพื่อซิงค์ข้อมูลเข้าตาราง <strong>TCKK_Technician_Report_DB</strong>
+      </p>
+      <div>
+        <label class="block text-xs font-bold text-slate-700 mb-1">Google Apps Script Web App URL:</label>
+        <input type="url" id="gasUrlInput" placeholder="https://script.google.com/macros/s/.../exec" class="w-full px-3 py-2 text-xs border rounded-lg" />
+      </div>
+      <div class="flex justify-end gap-2 pt-2">
+        <button onclick="closeSettingsModal()" class="px-3 py-1.5 bg-slate-200 rounded-lg text-xs font-semibold">ปิด</button>
+        <button onclick="saveGasUrl()" class="px-4 py-1.5 bg-blue-600 text-white rounded-lg text-xs font-bold">บันทึก</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const OPERATORS = ["Vattana", "Jatvrit", "Preecha", "Chaiya", "Nattapon", "Jara", "Yuttasak", "อื่นๆ"];
+    const STATUS_LIST = ["ซ่อมเสร็จสมบูรณ์", "ซ่อมชั่วคราว", "รออะไหล่", "รอดำเนินการ", "อื่นๆ"];
+    const MACHINE_UNITS = {
+      "4FG115": ["INFEED", "SHUTTER CAR", "PREFEEDER", "FEED", "PRINTER # 1", "PRINTER # 2", "PRINTER # 3", "PRINTER # 4", "SLOT", "FOLDER GLUER", "COUNTER", "TYING", "LOADFORMER", "OUTFEED", "อื่นๆ"],
+      "2FGR96": ["INFEED", "SHUTTER CAR", "PREFEEDER", "FEED", "PRINTER # 1", "PRINTER # 2", "SLOT", "ROTARY", "FOLDER GLUER", "COUNTER", "TYING", "LOADFORMER", "OUTFEED", "อื่นๆ"],
+      "3FGR100": ["INFEED", "SHUTTER CAR", "PREFEEDER", "FEED", "PRINTER # 1", "PRINTER # 2", "PRINTER # 3", "SLOT", "FOLDER GLUER", "COUNTER", "TYING", "ROBOT", "OUTFEED", "อื่นๆ"],
+      "3FM115": ["INFEED", "SHUTTER CAR", "PREFEEDER", "FEED", "PRINTER # 1", "PRINTER # 2", "PRINTER # 3", "SLOT", "STACKER", "OUTFEED", "อื่นๆ"],
+      "PLATEN DIE CUT": ["FEED", "PREFEEDER", "DELIVERY", "BREAKER", "PRESS", "STRIPPING", "อื่นๆ"],
+      "CORRU": [
+        "SINGLE FACER B/F", "PAPER GUIDE C/F", "PAPER GUIDE B/F", "CUTTER BLOWER", "SINGLE FACER C/F",
+        "CUTOFF", "DOUBLE FACER", "DOLLY CAR 1", "DOLLY CAR 2", "DOLLY CAR 3", "DOLLY CAR 4", "DOLLY CAR 5",
+        "DOLLY CAR 6", "DOLLY CAR 7", "DOLLY CAR 8", "DOLLY CAR 9", "DOLLY CAR 10", "E-L FOR SINGLE",
+        "E-L FOR GM", "GLUE MACHINE", "MILL ROLL STAND 1", "MILL ROLL STAND 2", "MILL ROLL STAND 3",
+        "MILL ROLL STAND 4", "MILL ROLL STAND 5", "OUT FEED", "ROTARY SHEAR", "SUCTION BLOWER",
+        "SPLICER 1", "SPLICER 2", "SPLICER 3", "SPLICER 4", "SPLICER 5", "SLITTER SCORER 1",
+        "SLITTER SCORER 2", "STACKER", "TRIM MASTER", "อื่นๆ"
+      ],
+      "TRANSFER CAR": ["TRANSFER CAR ลูกฟูก", "TRANSFER CAR พิมพ์", "อื่นๆ"],
+      "อื่นๆ": ["อื่นๆ"]
+    };
+
+    let reports = JSON.parse(localStorage.getItem('tckk_reports') || 'null') || [
+      {
+        Report_ID: "TCKK-20261022-001",
+        Report_Date: "2026-10-22",
+        Report_Time: "08:30",
+        Job_Type: "EM",
+        Operator: "Jara, Vattana",
+        Machine_Name: "4FG115",
+        Unit: "FEED",
+        Status: "ซ่อมเสร็จสมบูรณ์",
+        Problem: "เซนเซอร์ Feed ไม่ตรวจจับกระดาษ ทำให้เครื่องหยุดอัตโนมัติ",
+        Root_Cause: "ฝุ่นกระดาษเกาะหน้าเลนส์เซนเซอร์และขั้วสายหลวม",
+        Action_Taken: "ทำความสะอาดหน้าเลนส์เซนเซอร์และขันย้ำขั้วสายไฟใหม่ ทดสอบเดินเครื่องปกติ",
+        Start_Time: "08:35",
+        End_Time: "09:05",
+        Total_Duration_Mins: 30,
+        Breakdown_Mins: 30,
+        Spare_Parts: "สเปรย์ล้างหน้าสัมผัส 1 กระป๋อง",
+        Photo_Before_Base64: [],
+        Photo_After_Base64: []
+      }
+    ];
+
+    let selectedOperators = ["Jara"];
+    let currentStatusFilter = "ทั้งหมด";
+    let sortDesc = true;
+    let currentDetailId = null;
+    let tempBeforePhotos = [];
+    let tempAfterPhotos = [];
+
+    function notify(msg, type = "success") {
+      const banner = document.getElementById("notifyBanner");
+      banner.textContent = msg;
+      banner.className = `fixed top-0 left-0 right-0 z-50 transition-transform duration-300 px-4 py-3 text-white font-bold text-center shadow-lg ${
+        type === "success" ? "bg-emerald-600" : "bg-red-600"
+      }`;
+      setTimeout(() => banner.classList.add("-translate-y-full"), 3200);
+    }
+
+    // สร้างตัวเลือกเวลาแบบ Dropdown (00-23 น. และ 00-59 นาที) แทนหน้าปัดนาฬิกา
+    function populateTimeDropdowns() {
+      const hours = Array.from({ length: 24 }, (_, i) => String(i).padStart(2, "0"));
+      const mins = Array.from({ length: 60 }, (_, i) => String(i).padStart(2, "0"));
+
+      ["Report", "Start", "End"].forEach(prefix => {
+        const hSel = document.getElementById(`f_${prefix}_Time_H`);
+        const mSel = document.getElementById(`f_${prefix}_Time_M`);
+        hSel.innerHTML = hours.map(h => `<option value="${h}">${h} ชม.</option>`).join("");
+        mSel.innerHTML = mins.map(m => `<option value="${m}">${m} น.</option>`).join("");
+      });
+    }
+
+    function setTimeDropdownValue(prefix, timeStr) {
+      const [h, m] = (timeStr || "08:00").split(":");
+      document.getElementById(`f_${prefix}_Time_H`).value = String(h || "08").padStart(2, "0");
+      document.getElementById(`f_${prefix}_Time_M`).value = String(m || "00").padStart(2, "0");
+    }
+
+    function getTimeDropdownValue(prefix) {
+      const h = document.getElementById(`f_${prefix}_Time_H`).value || "08";
+      const m = document.getElementById(`f_${prefix}_Time_M`).value || "00";
+      return `${h}:${m}`;
+    }
+
+    function setNowTime(prefix) {
+      const now = new Date();
+      const hh = String(now.getHours()).padStart(2, "0");
+      const mm = String(now.getMinutes()).padStart(2, "0");
+      setTimeDropdownValue(prefix, `${hh}:${mm}`);
+      if (prefix === "Start" || prefix === "End") calcDuration();
+    }
+
+    function clearAllFilters() {
+      document.getElementById("searchInput").value = "";
+      document.getElementById("filterDate").value = "";
+      document.getElementById("filterOperator").value = "";
+      document.getElementById("filterMachine").value = "";
+      setStatusFilter("ทั้งหมด");
+      notify("ล้างตัวกรองการค้นหาทั้งหมดแล้ว");
+    }
+
+    function initApp() {
+      populateTimeDropdowns();
+
+      const opFilter = document.getElementById("filterOperator");
+      OPERATORS.forEach(op => {
+        if (op !== "อื่นๆ") opFilter.innerHTML += `<option value="${op}">${op}</option>`;
+      });
+
+      const macFilter = document.getElementById("filterMachine");
+      const macSelect = document.getElementById("f_Machine_Name");
+      Object.keys(MACHINE_UNITS).forEach(m => {
+        if (m !== "อื่นๆ") macFilter.innerHTML += `<option value="${m}">${m}</option>`;
+        macSelect.innerHTML += `<option value="${m}">${m}</option>`;
+      });
+
+      const statusSelect = document.getElementById("f_Status");
+      STATUS_LIST.forEach(s => statusSelect.innerHTML += `<option value="${s}">${s}</option>`);
+
+      renderOperatorChips();
+      onMachineChange();
+      renderBrowseGallery();
+      document.getElementById("gasUrlInput").value = localStorage.getItem("tckk_gas_url") || "";
+    }
+
+    function renderOperatorChips() {
+      const container = document.getElementById("operatorMultiSelect");
+      container.innerHTML = OPERATORS.map(op => {
+        const isSelected = selectedOperators.includes(op);
+        const label = op === "อื่นๆ" ? "+ อื่นๆ" : op;
+        return `
+          <button type="button" onclick="toggleOperatorSelection('${op}')"
+            class="px-3 py-1.5 rounded-full text-xs font-bold border transition flex items-center gap-1 ${
+              isSelected
+                ? "bg-blue-600 text-white border-blue-600 shadow-sm"
+                : "bg-white text-slate-700 border-slate-300 hover:border-blue-400"
+            }">
+            ${isSelected ? "<span>✓</span>" : ""}
+            <span>${label}</span>
+          </button>
+        `;
+      }).join("");
+
+      const customInput = document.getElementById("f_Operator_Custom");
+      if (selectedOperators.includes("อื่นๆ")) {
+        customInput.classList.remove("hidden");
+      } else {
+        customInput.classList.add("hidden");
+      }
+      updateSelectedOperatorDisplay();
+    }
+
+    function toggleOperatorSelection(op) {
+      const idx = selectedOperators.indexOf(op);
+      if (idx >= 0) {
+        selectedOperators.splice(idx, 1);
+      } else {
+        selectedOperators.push(op);
+      }
+      renderOperatorChips();
+    }
+
+    function getFinalOperatorList() {
+      const baseList = selectedOperators.filter(op => op !== "อื่นๆ");
+      if (selectedOperators.includes("อื่นๆ")) {
+        const customText = document.getElementById("f_Operator_Custom").value.trim();
+        if (customText) {
+          const customNames = customText.split(",").map(s => s.trim()).filter(Boolean);
+          baseList.push(...customNames);
+        }
+      }
+      return baseList;
+    }
+
+    function updateSelectedOperatorDisplay() {
+      const finalList = getFinalOperatorList();
+      document.getElementById("selectedOpCount").textContent = `เลือกแล้ว ${finalList.length} คน`;
+      document.getElementById("selectedOperatorSummary").textContent = finalList.length > 0
+        ? finalList.join(", ")
+        : "ยังไม่ได้เลือกผู้ปฏิบัติงาน";
+    }
+
+    function onMachineChange() {
+      const mac = document.getElementById("f_Machine_Name").value;
+      toggleCustomInput("f_Machine_Name", "f_Machine_Custom");
+      const unitSelect = document.getElementById("f_Unit");
+      unitSelect.innerHTML = "";
+      (MACHINE_UNITS[mac] || ["อื่นๆ"]).forEach(u => {
+        unitSelect.innerHTML += `<option value="${u}">${u}</option>`;
+      });
+      toggleCustomInput("f_Unit", "f_Unit_Custom");
+    }
+
+    function toggleCustomInput(selectId, inputId) {
+      const val = document.getElementById(selectId).value;
+      const inp = document.getElementById(inputId);
+      if (val === "อื่นๆ") {
+        inp.classList.remove("hidden");
+        inp.required = true;
+      } else {
+        inp.classList.add("hidden");
+        inp.required = false;
+      }
+    }
+
+    function calcDuration() {
+      const s = getTimeDropdownValue("Start");
+      const e = getTimeDropdownValue("End");
+      if (!s || !e) return;
+      const [sh, sm] = s.split(":").map(Number);
+      const [eh, em] = e.split(":").map(Number);
+      let diff = (eh * 60 + em) - (sh * 60 + sm);
+      if (diff < 0) diff += 1440;
+      document.getElementById("f_Total_Duration_Mins").value = diff;
+    }
+
+    function handleImageUpload(event, type) {
+      const files = Array.from(event.target.files);
+      const targetArr = type === "before" ? tempBeforePhotos : tempAfterPhotos;
+      if (targetArr.length + files.length > 10) {
+        notify("แนบรูปได้สูงสุดไม่เกิน 10 ภาพต่อหมวด", "error");
+        return;
+      }
+      files.forEach(file => {
+        const reader = new FileReader();
+        reader.onload = e => {
+          const img = new Image();
+          img.onload = () => {
+            const canvas = document.createElement("canvas");
+            const maxW = 900;
+            const scale = img.width > maxW ? maxW / img.width : 1;
+            canvas.width = img.width * scale;
+            canvas.height = img.height * scale;
+            canvas.getContext("2d").drawImage(img, 0, 0, canvas.width, canvas.height);
+            targetArr.push(canvas.toDataURL("image/jpeg", 0.8));
+            renderImagePreviews();
+          };
+          img.src = e.target.result;
+        };
+        reader.readAsDataURL(file);
+      });
+    }
+
+    function renderImagePreviews() {
+      document.getElementById("beforeCount").textContent = tempBeforePhotos.length;
+      document.getElementById("afterCount").textContent = tempAfterPhotos.length;
+      const pb = document.getElementById("previewBefore");
+      const pa = document.getElementById("previewAfter");
+      pb.innerHTML = tempBeforePhotos.map((src, i) => `
+        <div class="relative group">
+          <img src="${src}" class="w-full h-14 object-cover rounded border" />
+          <button type="button" onclick="tempBeforePhotos.splice(${i},1);renderImagePreviews();" class="absolute -top-1 -right-1 bg-red-600 text-white rounded-full w-4 h-4 text-[10px]">✕</button>
+        </div>
+      `).join("");
+      pa.innerHTML = tempAfterPhotos.map((src, i) => `
+        <div class="relative group">
+          <img src="${src}" class="w-full h-14 object-cover rounded border" />
+          <button type="button" onclick="tempAfterPhotos.splice(${i},1);renderImagePreviews();" class="absolute -top-1 -right-1 bg-red-600 text-white rounded-full w-4 h-4 text-[10px]">✕</button>
+        </div>
+      `).join("");
+    }
+
+    function openCreateForm() {
+      document.getElementById("formTitle").textContent = "สร้างใบงานแจ้งซ่อม";
+      document.getElementById("reportForm").reset();
+      const now = new Date();
+      const nowTime = `${String(now.getHours()).padStart(2,"0")}:${String(now.getMinutes()).padStart(2,"0")}`;
+      document.getElementById("f_Report_ID").value = "";
+      document.getElementById("f_Report_Date").value = now.toISOString().split("T")[0];
+      setTimeDropdownValue("Report", nowTime);
+      setTimeDropdownValue("Start", nowTime);
+      setTimeDropdownValue("End", nowTime);
+      calcDuration();
+      selectedOperators = ["Jara"];
+      document.getElementById("f_Operator_Custom").value = "";
+      renderOperatorChips();
+      tempBeforePhotos = [];
+      tempAfterPhotos = [];
+      renderImagePreviews();
+      onMachineChange();
+      switchScreen("EditScreen1");
+    }
+
+    async function saveReportAndDownloadJPG() {
+      const finalOperators = getFinalOperatorList();
+      if (finalOperators.length === 0) {
+        notify("กรุณาเลือกผู้ปฏิบัติงานอย่างน้อย 1 คน", "error");
+        return;
+      }
+
+      const existingId = document.getElementById("f_Report_ID").value;
+      const reportId = existingId || `TCKK-${new Date().toISOString().slice(0,10).replace(/-/g,"")}-${String(reports.length + 1).padStart(3, "0")}`;
+
+      const getVal = (selId, custId) => {
+        const v = document.getElementById(selId).value;
+        return v === "อื่นๆ" ? (document.getElementById(custId).value || "อื่นๆ") : v;
+      };
+
+      const item = {
+        Report_ID: reportId,
+        Report_Date: document.getElementById("f_Report_Date").value,
+        Report_Time: getTimeDropdownValue("Report"),
+        Job_Type: document.getElementById("f_Job_Type").value,
+        Operator: finalOperators.join(", "),
+        Machine_Name: getVal("f_Machine_Name", "f_Machine_Custom"),
+        Unit: getVal("f_Unit", "f_Unit_Custom"),
+        Status: getVal("f_Status", "f_Status_Custom"),
+        Problem: document.getElementById("f_Problem").value,
+        Root_Cause: document.getElementById("f_Root_Cause").value,
+        Action_Taken: document.getElementById("f_Action_Taken").value,
+        Start_Time: getTimeDropdownValue("Start"),
+        End_Time: getTimeDropdownValue("End"),
+        Total_Duration_Mins: Number(document.getElementById("f_Total_Duration_Mins").value || 0),
+        Breakdown_Mins: Number(document.getElementById("f_Breakdown_Mins").value || 0),
+        Spare_Parts: document.getElementById("f_Spare_Parts").value || "-",
+        Photo_Before_Base64: [...tempBeforePhotos],
+        Photo_After_Base64: [...tempAfterPhotos]
+      };
+
+      const idx = reports.findIndex(r => r.Report_ID === reportId);
+      if (idx >= 0) reports[idx] = item;
+      else reports.unshift(item);
+
+      localStorage.setItem("tckk_reports", JSON.stringify(reports));
+      renderBrowseGallery();
+
+      openDetailScreen(reportId);
+      setTimeout(async () => {
+        const jpgDataUrl = await downloadReportAsJPG(true);
+        syncToGoogleSheet({ ...item, Report_JPG_Base64: jpgDataUrl });
+      }, 300);
+    }
+
+    function openDetailScreen(id) {
+      const r = reports.find(x => x.Report_ID === id);
+      if (!r) return;
+      currentDetailId = id;
+      document.getElementById("d_Report_ID").textContent = r.Report_ID;
+      document.getElementById("d_Date_Time").textContent = `${r.Report_Date} (${r.Report_Time})`;
+      document.getElementById("d_Job_Type").textContent = r.Job_Type;
+      document.getElementById("d_Machine").textContent = r.Machine_Name;
+      document.getElementById("d_Unit").textContent = r.Unit;
+      document.getElementById("d_Operator").textContent = r.Operator;
+      document.getElementById("d_Start_End").textContent = `${r.Start_Time} - ${r.End_Time}`;
+      document.getElementById("d_Duration").textContent = r.Total_Duration_Mins;
+      document.getElementById("d_Breakdown").textContent = r.Breakdown_Mins || 0;
+      document.getElementById("d_Problem").textContent = r.Problem;
+      document.getElementById("d_Root_Cause").textContent = r.Root_Cause;
+      document.getElementById("d_Action_Taken").textContent = r.Action_Taken;
+      document.getElementById("d_Spare_Parts").textContent = r.Spare_Parts || "-";
+
+      const badge = document.getElementById("d_Status_Badge");
+      badge.textContent = r.Status;
+      badge.className = `px-2.5 py-1 rounded-full text-xs font-bold ${
+        r.Status === "ซ่อมเสร็จสมบูรณ์" ? "bg-emerald-100 text-emerald-800" :
+        r.Status === "รออะไหล่" ? "bg-amber-100 text-amber-800" : "bg-blue-100 text-blue-800"
+      }`;
+
+      const renderImgs = (arr) => (arr && arr.length)
+        ? arr.map(src => `<img src="${src}" class="w-full h-24 object-cover rounded border" crossorigin="anonymous" />`).join("")
+        : `<div class="col-span-2 text-[11px] text-slate-400 py-3 text-center">ไม่มีรูปภาพ</div>`;
+
+      document.getElementById("d_Photos_Before").innerHTML = renderImgs(r.Photo_Before_Base64);
+      document.getElementById("d_Photos_After").innerHTML = renderImgs(r.Photo_After_Base64);
+
+      switchScreen("DetailScreen1");
+    }
+
+    async function downloadReportAsJPG(isAutoSave = false) {
+      const card = document.getElementById("reportCardCapture");
+      const canvas = await html2canvas(card, { scale: 2, useCORS: true, backgroundColor: "#ffffff" });
+      const jpgDataUrl = canvas.toDataURL("image/jpeg", 0.92);
+
+      const link = document.createElement("a");
+      link.download = `${currentDetailId || "TCKK_Report"}.jpg`;
+      link.href = jpgDataUrl;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+
+      notify(isAutoSave
+        ? "บันทึกข้อมูลและเซฟใบงาน .JPG ลงโทรศัพท์เรียบร้อยแล้ว!"
+        : "ดาวน์โหลดไฟล์ใบงาน .JPG ลงโทรศัพท์เรียบร้อยแล้ว!");
+      return jpgDataUrl;
+    }
+
+    async function shareReportToLine() {
+      const card = document.getElementById("reportCardCapture");
+      const canvas = await html2canvas(card, { scale: 2, useCORS: true, backgroundColor: "#ffffff" });
+      canvas.toBlob(async (blob) => {
+        const fileName = `${currentDetailId || "TCKK_Report"}.jpg`;
+        const file = new File([blob], fileName, { type: "image/jpeg" });
+
+        if (navigator.canShare && navigator.canShare({ files: [file] })) {
+          try {
+            await navigator.share({
+              title: `ใบงานซ่อมบำรุง ${currentDetailId}`,
+              text: `รายงานซ่อมบำรุงเครื่องจักร รหัส ${currentDetailId}`,
+              files: [file]
+            });
+          } catch (err) {
+            console.log("Share cancelled", err);
+          }
+        } else {
+          await downloadReportAsJPG(false);
+          notify("ดาวน์โหลดรูป .JPG แล้ว สามารถแนบรูปส่งใน LINE ได้ทันที");
+        }
+      }, "image/jpeg", 0.92);
+    }
+
+    function renderBrowseGallery() {
+      const q = document.getElementById("searchInput").value.toLowerCase();
+      const fDate = document.getElementById("filterDate").value;
+      const fOp = document.getElementById("filterOperator").value;
+      const fMac = document.getElementById("filterMachine").value;
+
+      let filtered = reports.filter(r => {
+        const matchStatus = currentStatusFilter === "ทั้งหมด" || r.Status === currentStatusFilter;
+        const matchDate = !fDate || r.Report_Date === fDate;
+        const matchOp = !fOp || String(r.Operator || "").split(",").map(s => s.trim()).includes(fOp);
+        const matchMac = !fMac || r.Machine_Name === fMac;
+        const matchText = !q || [r.Report_ID, r.Machine_Name, r.Unit, r.Problem, r.Operator, r.Spare_Parts].join(" ").toLowerCase().includes(q);
+        return matchStatus && matchDate && matchOp && matchMac && matchText;
+      });
+
+      if (!sortDesc) filtered.reverse();
+      document.getElementById("totalCountLabel").textContent = `พบใบงานทั้งหมด ${filtered.length} รายการ`;
+
+      const gallery = document.getElementById("BrowseGallery1");
+      gallery.innerHTML = filtered.map(r => `
+        <div onclick="openDetailScreen('${r.Report_ID}')" class="bg-white p-3 rounded-xl shadow-sm border border-slate-200 hover:border-blue-500 cursor-pointer flex items-center justify-between transition">
+          <div class="space-y-1 pr-2">
+            <div class="flex items-center gap-1.5 flex-wrap">
+              <span class="px-2 py-0.5 rounded text-[10px] font-extrabold bg-blue-100 text-blue-800">${r.Job_Type}</span>
+              <span class="font-bold text-xs text-slate-900">${r.Machine_Name} - ${r.Unit}</span>
+              <span class="text-[11px] px-2 py-0.5 rounded-full font-semibold ${
+                r.Status === 'ซ่อมเสร็จสมบูรณ์' ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-800'
+              }">${r.Status}</span>
+            </div>
+            <p class="text-xs text-slate-700 line-clamp-1">${r.Problem}</p>
+            <div class="text-[11px] text-slate-500 flex items-center gap-2 flex-wrap">
+              <span>📅 ${r.Report_Date}</span>
+              <span>👥 ${r.Operator}</span>
+              <span class="text-red-600 font-semibold">⏱ Downtime: ${r.Breakdown_Mins || 0} น.</span>
+            </div>
+          </div>
+          <span class="text-slate-400 font-bold text-lg">&gt;</span>
+        </div>
+      `).join("");
+
+      updateAnalytics();
+    }
+
+    function updateAnalytics() {
+      const total = reports.length;
+      const done = reports.filter(r => r.Status === "ซ่อมเสร็จสมบูรณ์").length;
+      document.getElementById("kpiTotal").textContent = total;
+      document.getElementById("kpiSuccessRate").textContent = total ? `${Math.round((done / total) * 100)}%` : "0%";
+
+      const types = ["CM", "PM", "EM", "IM"];
+      document.getElementById("kpiJobTypes").innerHTML = types.map(t => {
+        const c = reports.filter(r => r.Job_Type === t).length;
+        const pct = total ? Math.round((c / total) * 100) : 0;
+        return `
+          <div>
+            <div class="flex justify-between mb-0.5"><span>${t}</span><span>${c} งาน (${pct}%)</span></div>
+            <div class="w-full bg-slate-100 h-2 rounded-full overflow-hidden">
+              <div class="bg-blue-600 h-full" style="width:${pct}%"></div>
+            </div>
+          </div>
+        `;
+      }).join("");
+
+      const downtimeByMac = {};
+      reports.forEach(r => {
+        downtimeByMac[r.Machine_Name] = (downtimeByMac[r.Machine_Name] || 0) + Number(r.Breakdown_Mins || 0);
+      });
+      const top5 = Object.entries(downtimeByMac).sort((a, b) => b[1] - a[1]).slice(0, 5);
+      document.getElementById("kpiTopMachines").innerHTML = top5.map(([m, mins]) => `
+        <div class="flex justify-between items-center border-b pb-1">
+          <span class="font-semibold">${m}</span>
+          <span class="text-red-600 font-bold">${mins} นาที</span>
+        </div>
+      `).join("") || "<div class='text-slate-400'>ยังไม่มีข้อมูล</div>";
+    }
+
+    function setStatusFilter(status) {
+      currentStatusFilter = status;
+      document.querySelectorAll(".status-chip").forEach(btn => {
+        btn.className = btn.textContent === status
+          ? "status-chip px-3 py-1 rounded-full text-xs font-semibold bg-blue-600 text-white whitespace-nowrap"
+          : "status-chip px-3 py-1 rounded-full text-xs font-semibold bg-slate-200 text-slate-700 whitespace-nowrap";
+      });
+      renderBrowseGallery();
+    }
+
+    function toggleSortOrder() {
+      sortDesc = !sortDesc;
+      renderBrowseGallery();
+    }
+
+    function switchScreen(screenId) {
+      ["BrowseScreen1", "EditScreen1", "DetailScreen1", "AnalyticsScreen1"].forEach(id => {
+        document.getElementById(id).classList.add("hidden");
+      });
+      document.getElementById(screenId).classList.remove("hidden");
+
+      const navMap = {
+        BrowseScreen1: "navBrowse",
+        EditScreen1: "navCreate",
+        DetailScreen1: "navBrowse",
+        AnalyticsScreen1: "navAnalytics"
+      };
+      ["navBrowse", "navCreate", "navAnalytics"].forEach(btnId => {
+        const btn = document.getElementById(btnId);
+        if (btnId === navMap[screenId]) {
+          btn.className = "flex-1 py-1 mx-1 rounded-lg flex flex-col items-center bg-blue-50 text-blue-700";
+        } else {
+          btn.className = "flex-1 py-1 mx-1 rounded-lg flex flex-col items-center text-slate-600 hover:bg-slate-100";
+        }
+      });
+    }
+
+    function editCurrentReport() {
+      const r = reports.find(x => x.Report_ID === currentDetailId);
+      if (!r) return;
+      document.getElementById("formTitle").textContent = `แก้ไขใบงาน ${r.Report_ID}`;
+      document.getElementById("f_Report_ID").value = r.Report_ID;
+      document.getElementById("f_Report_Date").value = r.Report_Date;
+      setTimeDropdownValue("Report", r.Report_Time);
+      document.getElementById("f_Job_Type").value = r.Job_Type;
+
+      const savedOps = String(r.Operator || "").split(",").map(s => s.trim()).filter(Boolean);
+      const knownOps = OPERATORS.filter(op => op !== "อื่นๆ");
+      selectedOperators = savedOps.filter(op => knownOps.includes(op));
+      const customOps = savedOps.filter(op => !knownOps.includes(op));
+      if (customOps.length > 0) {
+        selectedOperators.push("อื่นๆ");
+        document.getElementById("f_Operator_Custom").value = customOps.join(", ");
+      } else {
+        document.getElementById("f_Operator_Custom").value = "";
+      }
+      renderOperatorChips();
+
+      document.getElementById("f_Problem").value = r.Problem;
+      document.getElementById("f_Root_Cause").value = r.Root_Cause;
+      document.getElementById("f_Action_Taken").value = r.Action_Taken;
+      setTimeDropdownValue("Start", r.Start_Time);
+      setTimeDropdownValue("End", r.End_Time);
+      document.getElementById("f_Total_Duration_Mins").value = r.Total_Duration_Mins;
+      document.getElementById("f_Breakdown_Mins").value = r.Breakdown_Mins || 0;
+      document.getElementById("f_Spare_Parts").value = r.Spare_Parts;
+      tempBeforePhotos = [...(r.Photo_Before_Base64 || [])];
+      tempAfterPhotos = [...(r.Photo_After_Base64 || [])];
+      renderImagePreviews();
+      switchScreen("EditScreen1");
+    }
+
+    function deleteCurrentReport() {
+      if (!confirm("ยืนยันการลบใบงานนี้?")) return;
+      reports = reports.filter(r => r.Report_ID !== currentDetailId);
+      localStorage.setItem("tckk_reports", JSON.stringify(reports));
+      renderBrowseGallery();
+      switchScreen("BrowseScreen1");
+      notify("ลบใบงานเรียบร้อยแล้ว", "error");
+    }
+
+    function setCanvasMode(mode) {
+      const container = document.getElementById("appContainer");
+      const statusBar = document.getElementById("phoneStatusBar");
+      const btnPhone = document.getElementById("btnPhoneMode");
+      const btnTablet = document.getElementById("btnTabletMode");
+      if (mode === "phone") {
+        container.className = "phone-frame flex flex-col transition-all duration-300";
+        statusBar.classList.remove("hidden");
+        btnPhone.className = "px-2 py-1 rounded bg-blue-600 text-white font-medium";
+        btnTablet.className = "px-2 py-1 rounded text-slate-300 hover:text-white";
+      } else {
+        container.className = "full-mobile-frame flex flex-col transition-all duration-300";
+        statusBar.classList.add("hidden");
+        btnTablet.className = "px-2 py-1 rounded bg-blue-600 text-white font-medium";
+        btnPhone.className = "px-2 py-1 rounded text-slate-300 hover:text-white";
+      }
+    }
+
+    function openSettingsModal() { document.getElementById("settingsModal").classList.remove("hidden"); }
+    function closeSettingsModal() { document.getElementById("settingsModal").classList.add("hidden"); }
+    function saveGasUrl() {
+      localStorage.setItem("tckk_gas_url", document.getElementById("gasUrlInput").value.trim());
+      closeSettingsModal();
+      notify("บันทึก URL เชื่อมต่อ Google Sheets เรียบร้อยแล้ว");
+    }
+
+    async function syncToGoogleSheet(payload) {
+      if (typeof google !== "undefined" && google.script && google.script.run) {
+        google.script.run
+          .withSuccessHandler(() => notify("บันทึกข้อมูลลง Google Sheets สำเร็จ!"))
+          .withFailureHandler((err) => console.error(err))
+          .saveReportData(payload);
+        return;
+      }
+      let url = localStorage.getItem("tckk_gas_url");
+      if (!url) return;
+      try {
+        await fetch(url, {
+          method: "POST",
+          mode: "no-cors",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload)
+        });
+      } catch (e) {
+        console.error(e);
+      }
+    }
+
+    async function syncFromGoogleSheet() {
+      if (typeof google !== "undefined" && google.script && google.script.run) {
+        google.script.run
+          .withSuccessHandler((res) => {
+            if (res && res.status === "success" && Array.isArray(res.data)) {
+              if (res.data.length > 0) {
+                reports = res.data.reverse();
+                localStorage.setItem("tckk_reports", JSON.stringify(reports));
+              }
+              renderBrowseGallery();
+              notify("ซิงค์ข้อมูลล่าสุดจาก Google Sheets สำเร็จ!");
+            } else {
+              renderBrowseGallery();
+            }
+          })
+          .withFailureHandler((err) => {
+            console.error(err);
+            renderBrowseGallery();
+          })
+          .getReportsData();
+        return;
+      }
+
+      let url = localStorage.getItem("tckk_gas_url");
+      if (!url) {
+        renderBrowseGallery();
+        notify("โหลดข้อมูลในเครื่องเรียบร้อย (ตั้งค่า URL ที่ปุ่ม ⚙️ เพื่อซิงค์ Google Sheets)");
+        return;
+      }
+      try {
+        const readUrl = url.includes("?") ? `${url}&action=read` : `${url}?action=read`;
+        const res = await fetch(readUrl);
+        const json = await res.json();
+        if (json.status === "success" && Array.isArray(json.data)) {
+          if (json.data.length > 0) {
+            reports = json.data.reverse();
+            localStorage.setItem("tckk_reports", JSON.stringify(reports));
+          }
+          renderBrowseGallery();
+          notify("ซิงค์ข้อมูลล่าสุดจาก Google Sheets สำเร็จ!");
+        }
+      } catch (e) {
+        console.error(e);
+        renderBrowseGallery();
+        notify("แสดงข้อมูลในเครื่อง (ตรวจสอบสิทธิ์ Deploy เป็น 'ทุกคน')", "error");
+      }
+    }
+
+    function exportCSV() {
+      const headers = ["Report_ID","Report_Date","Report_Time","Job_Type","Operator","Machine_Name","Unit","Status","Problem","Root_Cause","Action_Taken","Start_Time","End_Time","Total_Duration_Mins","Breakdown_Mins","Spare_Parts"];
+      const csvRows = [headers.join(",")];
+      reports.forEach(r => {
+        csvRows.push(headers.map(h => `"${String(r[h] || "").replace(/"/g, '""')}"`).join(","));
+      });
+      const csvString = "\uFEFF" + csvRows.join("\r\n");
+      const blob = new Blob([csvString], { type: "text/csv;charset=utf-8;" });
+      const link = document.createElement("a");
+      link.href = URL.createObjectURL(blob);
+      link.download = "Technician_Report_TCKK.csv";
+      link.click();
+    }
+
+    window.onload = () => {
+      initApp();
+      syncFromGoogleSheet();
+    };
+  </script>
+</body>
+</html>
