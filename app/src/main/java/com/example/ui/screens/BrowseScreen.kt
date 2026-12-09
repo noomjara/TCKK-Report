@@ -133,7 +133,7 @@ fun BrowseScreen(
                             .padding(horizontal = 12.dp, vertical = 12.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        // Search box with full-height unclipped Thai text
+                        // Top Row: Search box + Sort Toggle Button (ใหม่ไปเก่า / เก่าไปใหม่) at the top right
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically,
@@ -149,7 +149,7 @@ fun BrowseScreen(
                                         lineHeight = 20.sp,
                                         color = IndustrialSlate600,
                                         maxLines = 1,
-                                        overflow = TextOverflow.Visible
+                                        overflow = TextOverflow.Ellipsis
                                     )
                                 },
                                 leadingIcon = {
@@ -190,18 +190,32 @@ fun BrowseScreen(
                                 }
                             )
 
-                            if (hasActiveFilters) {
-                                Button(
-                                    onClick = { viewModel.clearAllFilters() },
-                                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFFEE2E2)),
-                                    shape = RoundedCornerShape(12.dp),
-                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 14.dp)
+                            Surface(
+                                color = Color(0xFFF8FAFC),
+                                shape = RoundedCornerShape(12.dp),
+                                border = BorderStroke(1.dp, IndustrialSlate200),
+                                modifier = Modifier
+                                    .height(54.dp)
+                                    .clickable { viewModel.toggleSort() }
+                                    .testTag("sort_toggle_button")
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
                                 ) {
+                                    Icon(
+                                        imageVector = Icons.Default.SwapVert,
+                                        contentDescription = "เรียงลำดับ",
+                                        tint = ScgpBlue,
+                                        modifier = Modifier.size(17.dp)
+                                    )
                                     Text(
-                                        text = "ล้างตัวกรอง",
-                                        color = ScgpRed,
+                                        text = if (sortDesc) "ใหม่ไปเก่า" else "เก่าไปใหม่",
+                                        color = IndustrialSlate800,
+                                        fontSize = 12.sp,
                                         fontWeight = FontWeight.Bold,
-                                        fontSize = 12.sp
+                                        maxLines = 1
                                     )
                                 }
                             }
@@ -357,7 +371,7 @@ fun BrowseScreen(
                 }
             }
 
-            // Results count label + Sort toggle button
+            // Results count label (+ Clear Filters button when active)
             item(key = "results_header") {
                 Row(
                     modifier = Modifier
@@ -383,28 +397,19 @@ fun BrowseScreen(
                         }
                     }
 
-                    Surface(
-                        color = Color.White,
-                        shape = RoundedCornerShape(8.dp),
-                        border = BorderStroke(1.dp, IndustrialSlate200),
-                        modifier = Modifier.clickable { viewModel.toggleSort() }
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    if (hasActiveFilters) {
+                        Surface(
+                            color = Color(0xFFFEE2E2),
+                            shape = RoundedCornerShape(8.dp),
+                            border = BorderStroke(1.dp, Color(0xFFFECACA)),
+                            modifier = Modifier.clickable { viewModel.clearAllFilters() }
                         ) {
-                            Icon(
-                                imageVector = Icons.Default.SwapVert,
-                                contentDescription = "เรียงลำดับ",
-                                tint = ScgpBlue,
-                                modifier = Modifier.size(16.dp)
-                            )
                             Text(
-                                text = if (sortDesc) "ใหม่ไปเก่า" else "เก่าไปใหม่",
-                                color = IndustrialSlate800,
+                                text = "ล้างตัวกรอง",
+                                color = ScgpRed,
+                                fontWeight = FontWeight.Bold,
                                 fontSize = 11.sp,
-                                fontWeight = FontWeight.Bold
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
                             )
                         }
                     }

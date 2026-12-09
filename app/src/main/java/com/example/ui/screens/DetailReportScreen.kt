@@ -74,6 +74,7 @@ fun DetailReportScreen(
     val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
     val activeReport by viewModel.activeReport.collectAsState()
+    val allSpareParts by viewModel.rawSpareParts.collectAsState()
 
     var showDeleteDialog by remember { mutableStateOf(false) }
 
@@ -331,7 +332,10 @@ fun DetailReportScreen(
                 .padding(14.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            ReportCardView(report = report)
+            ReportCardView(
+                report = report,
+                spareParts = allSpareParts
+            )
 
             // Two Big Modern Action Buttons with Gradients
             Row(
@@ -380,7 +384,7 @@ fun DetailReportScreen(
                             .background(Brush.horizontalGradient(listOf(Color(0xFF06C755), Color(0xFF049E43)))),
                         contentAlignment = Alignment.Center
                     ) {
-                        Text("💬 ส่งรูปเข้า LINE", fontWeight = FontWeight.Bold, fontSize = 13.sp, color = Color.White)
+                        Text("💬 ส่งเข้า LINE", fontWeight = FontWeight.Bold, fontSize = 13.sp, color = Color.White)
                     }
                 }
             }

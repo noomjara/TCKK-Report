@@ -41,13 +41,19 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import coil.compose.AsyncImage
 import com.example.R
+import com.example.data.model.SparePart
 import com.example.data.model.TechnicianReport
+import com.example.data.remote.GasSyncService
 import com.example.ui.theme.IndustrialSlate200
 import com.example.ui.theme.IndustrialSlate50
 import com.example.ui.theme.IndustrialSlate600
@@ -56,6 +62,7 @@ import com.example.ui.theme.IndustrialSlate800
 import com.example.ui.theme.IndustrialSlate900
 import com.example.ui.theme.ScgpBlue
 import com.example.ui.theme.ScgpRed
+import com.example.ui.utils.ReportImageExporter
 import org.json.JSONArray
 import java.io.File
 
@@ -63,6 +70,7 @@ import java.io.File
 @Composable
 fun ReportCardView(
     report: TechnicianReport,
+    spareParts: List<SparePart> = emptyList(),
     modifier: Modifier = Modifier
 ) {
     var previewPhotoPath by remember { mutableStateOf<String?>(null) }
@@ -86,7 +94,7 @@ fun ReportCardView(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = "🔍 ภาพขยายรายละเอียดงาน",
+                            text = "🔍 ภาพขยายรายละเอียด",
                             color = Color.White,
                             fontWeight = FontWeight.Bold,
                             fontSize = 13.sp
@@ -110,8 +118,13 @@ fun ReportCardView(
                             .clip(RoundedCornerShape(12.dp))
                             .background(Color.Black)
                     ) {
+                        val resolvedModel: Any = if (previewPhotoPath!!.startsWith("http")) {
+                            GasSyncService.formatDriveImageUrl(previewPhotoPath!!)
+                        } else {
+                            File(previewPhotoPath!!)
+                        }
                         AsyncImage(
-                            model = File(previewPhotoPath!!),
+                            model = resolvedModel,
                             contentDescription = "ภาพขยาย",
                             contentScale = ContentScale.Fit,
                             modifier = Modifier.fillMaxSize()
@@ -217,7 +230,7 @@ fun ReportCardView(
 
             HorizontalDivider(thickness = 2.dp, color = IndustrialSlate800)
 
-            // Info Table / Grid
+            // Info Table / Grid (Operator names wrap cleanly onto new lines on their own full-width row)
             Surface(
                 color = IndustrialSlate50,
                 shape = RoundedCornerShape(12.dp),
@@ -230,21 +243,30 @@ fun ReportCardView(
                         .padding(12.dp),
                     verticalArrangement = Arrangement.spacedBy(7.dp)
                 ) {
-                    Row(modifier = Modifier.fillMaxWidth()) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
                         InfoItem(label = "วันที่แจ้งซ่อม", value = "${report.reportDate} (${report.reportTime})", modifier = Modifier.weight(1.2f))
                         InfoItem(label = "ประเภทงาน", value = report.jobType, modifier = Modifier.weight(0.8f))
                     }
-                    Row(modifier = Modifier.fillMaxWidth()) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
                         InfoItem(label = "เครื่องจักร", value = report.machineName, valueColor = ScgpBlue, modifier = Modifier.weight(1f))
                         InfoItem(label = "Unit", value = report.unit, valueColor = ScgpBlue, modifier = Modifier.weight(1f))
                     }
                     Row(modifier = Modifier.fillMaxWidth()) {
-                        InfoItem(label = "ผู้ปฏิบัติงาน", value = report.operator, modifier = Modifier.weight(1f))
+                        InfoItem(label = "ผู้ปฏิบัติงาน", value = report.operator, modifier = Modifier.fillMaxWidth())
                     }
                     Row(modifier = Modifier.fillMaxWidth()) {
-                        InfoItem(label = "เวลาเริ่ม-เสร็จ", value = "${report.startTime} - ${report.endTime}", modifier = Modifier.weight(1f))
+                        InfoItem(label = "เวลาเริ่ม-เสร็จ", value = "${report.startTime} - ${report.endTime}", modifier = Modifier.fillMaxWidth())
                     }
-                    Row(modifier = Modifier.fillMaxWidth()) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
                         InfoItem(label = "เวลาเครื่องหยุดรวม", value = "${report.totalDurationMins} นาที", valueColor = ScgpBlue, modifier = Modifier.weight(1f))
                         InfoItem(label = "เวลา Breakdown", value = "${report.breakdownMins} นาที", valueColor = ScgpRed, modifier = Modifier.weight(1f))
                     }
@@ -262,17 +284,145 @@ fun ReportCardView(
 
             // Action Taken Card
             ColoredSection(
-                title = "วิธีการแก้ไขและผลการปฏิบัติงาน (Action Taken):",
+                title = "วิธีการแก้ไขและผลการปฏิบัติงาน:",
                 content = report.actionTaken.ifBlank { "-" },
                 bgColor = Color(0xFFECFDF5),
                 borderColor = Color(0xFFA7F3D0),
                 titleColor = Color(0xFF065F46)
             )
 
-            // Spare Parts / Remarks Card
+            // Separated Spare Parts Used Card (Shows name, รุ่น/เบอร์/รหัส, used quantity, remaining stock, and accompanying photos if available)
+            val resolvedUsedParts = remember(report.spareParts, spareParts) {
+                ReportImageExporter.resolveUsedSparePartsDetails(report.spareParts, spareParts)
+            }
+            val formattedSpareParts = remember(report.spareParts, spareParts) {
+                ReportImageExporter.formatSparePartsUsedAndRemaining(report.spareParts, spareParts)
+            }
+            val usedPartsWithPhotos = remember(resolvedUsedParts) {
+                resolvedUsedParts.filter { part ->
+                    part.photoPath.isNotBlank() &&
+                        (part.photoPath.startsWith("http") || File(part.photoPath).exists())
+                }
+            }
+
+            Surface(
+                color = Color(0xFFEFF6FF),
+                shape = RoundedCornerShape(10.dp),
+                border = BorderStroke(1.dp, Color(0xFFBFDBFE)),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Text(
+                        text = "รายการอะไหล่ที่ใช้:",
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 12.sp,
+                        color = Color(0xFF1E40AF)
+                    )
+                    Text(
+                        text = formattedSpareParts,
+                        fontSize = 12.sp,
+                        color = IndustrialSlate800,
+                        lineHeight = 17.sp
+                    )
+
+                    if (usedPartsWithPhotos.isNotEmpty()) {
+                        Spacer(modifier = Modifier.height(2.dp))
+                        Text(
+                            text = "📷 รูปภาพอะไหล่ที่ใช้ (${usedPartsWithPhotos.size} รายการ):",
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 11.sp,
+                            color = Color(0xFF1E40AF)
+                        )
+                        FlowRow(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                            maxItemsInEachRow = 2
+                        ) {
+                            usedPartsWithPhotos.forEach { partDetail ->
+                                Surface(
+                                    color = Color.White,
+                                    shape = RoundedCornerShape(8.dp),
+                                    border = BorderStroke(1.dp, Color(0xFF93C5FD)),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clickable { previewPhotoPath = partDetail.photoPath }
+                                ) {
+                                    Column(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(6.dp),
+                                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .height(82.dp)
+                                                .clip(RoundedCornerShape(6.dp))
+                                                .background(IndustrialSlate50)
+                                        ) {
+                                            val modelObj: Any = if (partDetail.photoPath.startsWith("http")) {
+                                                GasSyncService.formatDriveImageUrl(partDetail.photoPath)
+                                            } else {
+                                                File(partDetail.photoPath)
+                                            }
+                                            AsyncImage(
+                                                model = modelObj,
+                                                contentDescription = "รูปอะไหล่ ${partDetail.name}",
+                                                contentScale = ContentScale.Crop,
+                                                modifier = Modifier.fillMaxSize()
+                                            )
+                                            Box(
+                                                modifier = Modifier
+                                                    .align(Alignment.BottomEnd)
+                                                    .padding(4.dp)
+                                                    .size(20.dp)
+                                                    .background(Color.Black.copy(alpha = 0.5f), CircleShape),
+                                                contentAlignment = Alignment.Center
+                                            ) {
+                                                Icon(
+                                                    Icons.Default.ZoomIn,
+                                                    contentDescription = null,
+                                                    tint = Color.White,
+                                                    modifier = Modifier.size(12.dp)
+                                                )
+                                            }
+                                        }
+                                        Text(
+                                            text = partDetail.name,
+                                            fontSize = 11.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = IndustrialSlate900,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        if (partDetail.modelNumber.isNotBlank()) {
+                                            Text(
+                                                text = "รุ่น/รหัส: ${partDetail.modelNumber}",
+                                                fontSize = 10.sp,
+                                                fontWeight = FontWeight.SemiBold,
+                                                color = ScgpBlue,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Separated Remarks Card
             ColoredSection(
-                title = "รายการอะไหล่ที่ใช้ / หมายเหตุ:",
-                content = report.spareParts.ifBlank { "-" },
+                title = "หมายเหตุ:",
+                content = report.remarks.ifBlank { "-" },
                 bgColor = IndustrialSlate50,
                 borderColor = IndustrialSlate200,
                 titleColor = IndustrialSlate700
@@ -312,19 +462,19 @@ private fun InfoItem(
     modifier: Modifier = Modifier,
     valueColor: Color = IndustrialSlate900
 ) {
-    Row(modifier = modifier) {
-        Text(
-            text = "$label: ",
-            fontSize = 11.sp,
-            color = IndustrialSlate600
-        )
-        Text(
-            text = value,
-            fontSize = 11.sp,
-            fontWeight = FontWeight.Bold,
-            color = valueColor
-        )
-    }
+    Text(
+        text = buildAnnotatedString {
+            withStyle(SpanStyle(color = IndustrialSlate600, fontWeight = FontWeight.Normal)) {
+                append("$label: ")
+            }
+            withStyle(SpanStyle(color = valueColor, fontWeight = FontWeight.Bold)) {
+                append(value.ifBlank { "-" })
+            }
+        },
+        fontSize = 11.sp,
+        lineHeight = 16.sp,
+        modifier = modifier
+    )
 }
 
 @Composable
@@ -413,8 +563,13 @@ private fun PhotoCategoryColumn(
                                 .border(1.dp, IndustrialSlate200, RoundedCornerShape(8.dp))
                                 .clickable { onPhotoClick(path) }
                         ) {
+                            val resolvedPhotoModel: Any = if (path.startsWith("http")) {
+                                GasSyncService.formatDriveImageUrl(path)
+                            } else {
+                                File(path)
+                            }
                             AsyncImage(
-                                model = File(path),
+                                model = resolvedPhotoModel,
                                 contentDescription = "ภาพประกอบงานซ่อม",
                                 contentScale = ContentScale.Crop,
                                 modifier = Modifier.matchParentSize()

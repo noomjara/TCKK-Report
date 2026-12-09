@@ -5,7 +5,10 @@ import android.content.Context
 import android.content.Intent
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.data.model.SparePart
+import com.example.data.model.SparePartWithdrawalRecord
 import com.example.data.model.TechnicianReport
+import com.example.data.model.UsedSparePartEntry
 import com.example.data.repository.ReportRepository
 import com.example.ui.utils.ReportImageExporter
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -21,6 +24,7 @@ enum class AppScreen {
     BROWSE,
     CREATE_EDIT,
     DETAIL,
+    SPARE_PARTS,
     ANALYTICS
 }
 
@@ -62,6 +66,9 @@ class ReportViewModel(application: Application) : AndroidViewModel(application) 
 
     private val _filterParams = MutableStateFlow(FilterParams())
 
+    private val _sparePartSearchQuery = MutableStateFlow("")
+    val sparePartSearchQuery: StateFlow<String> = _sparePartSearchQuery.asStateFlow()
+
     private val _isSyncing = MutableStateFlow(false)
     val isSyncing: StateFlow<Boolean> = _isSyncing.asStateFlow()
 
@@ -73,6 +80,31 @@ class ReportViewModel(application: Application) : AndroidViewModel(application) 
 
     val rawReports: StateFlow<List<TechnicianReport>> = repository.allReports
         .stateIn(viewModelScope, SharingStarted.Lazily, emptyList())
+
+    val rawSpareParts: StateFlow<List<SparePart>> = repository.allSpareParts
+        .stateIn(viewModelScope, SharingStarted.Lazily, emptyList())
+
+    val withdrawalHistory: StateFlow<List<SparePartWithdrawalRecord>> = repository.withdrawalHistory
+
+    val filteredSpareParts: StateFlow<List<SparePart>> = combine(
+        rawSpareParts,
+        _sparePartSearchQuery
+    ) { parts, query ->
+        val q = query.trim().lowercase()
+        val matched = if (q.isBlank()) {
+            parts
+        } else {
+            parts.filter { p ->
+                listOf(p.id, p.name, p.modelNumber, p.unit, p.location).joinToString(" ").lowercase().contains(q)
+            }
+        }
+        // Always ensure low-stock items (quantity < 2) are pinned to the very top of the table
+        matched.sortedWith(
+            compareBy<SparePart> { if (it.quantity < 2) 0 else 1 }
+                .thenBy { it.quantity }
+                .thenBy { it.id }
+        )
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     val filteredReports: StateFlow<List<TechnicianReport>> = combine(
         rawReports,
@@ -91,6 +123,7 @@ class ReportViewModel(application: Application) : AndroidViewModel(application) 
                 r.problem,
                 r.operator,
                 r.spareParts,
+                r.remarks,
                 r.actionTaken
             ).joinToString(" ").lowercase().contains(q)
 
@@ -110,6 +143,7 @@ class ReportViewModel(application: Application) : AndroidViewModel(application) 
     init {
         viewModelScope.launch {
             repository.initDefaultDataIfNeeded()
+            syncFromGoogleSheets(silentOnError = true)
         }
     }
 
@@ -135,6 +169,10 @@ class ReportViewModel(application: Application) : AndroidViewModel(application) 
     fun setSearchQuery(q: String) {
         _searchQuery.value = q
         _filterParams.value = _filterParams.value.copy(query = q)
+    }
+
+    fun setSparePartSearchQuery(q: String) {
+        _sparePartSearchQuery.value = q
     }
 
     fun setDateFilter(d: String) {
@@ -173,48 +211,208 @@ class ReportViewModel(application: Application) : AndroidViewModel(application) 
         showSnackbar("ล้างตัวกรองการค้นหาทั้งหมดแล้ว")
     }
 
-    fun saveReport(report: TechnicianReport, onComplete: () -> Unit = {}) {
+    fun saveReport(
+        report: TechnicianReport,
+        usedSpareParts: List<UsedSparePartEntry> = emptyList(),
+        isNewReport: Boolean = true,
+        shareToLineContext: Context? = null,
+        onComplete: () -> Unit = {}
+    ) {
+        if (_isSyncing.value) return
         viewModelScope.launch {
-            repository.saveReport(report)
-            _activeReportId.value = report.reportId
-            _currentScreen.value = AppScreen.DETAIL
+            _isSyncing.value = true
             try {
-                ReportImageExporter.saveReportAsJpgFile(getApplication(), report)
-                showSnackbar("บันทึกใบงาน ${report.reportId} และเซฟรูป .JPG ลงคลังภาพมือถือสำเร็จ!")
-            } catch (e: Exception) {
-                e.printStackTrace()
-                showSnackbar("บันทึกข้อมูลใบงาน ${report.reportId} สำเร็จ!")
+                var reportFile: File? = null
+                var base64Jpg: String? = null
+                val currentStock = rawSpareParts.value
+                try {
+                    val (file, b64) = ReportImageExporter.saveReportAsJpgWithBase64(
+                        getApplication(),
+                        report,
+                        stockParts = currentStock
+                    )
+                    reportFile = file
+                    base64Jpg = b64
+                } catch (e: Exception) {
+                    e.printStackTrace()
+                }
+
+                val syncResult = repository.saveReport(
+                    report = report,
+                    usedSpareParts = usedSpareParts,
+                    deductStock = isNewReport,
+                    reportJpgFile = reportFile,
+                    base64Jpg = base64Jpg
+                )
+
+                _activeReportId.value = report.reportId
+                _currentScreen.value = AppScreen.DETAIL
+
+                if (shareToLineContext != null) {
+                    try {
+                        val shareIntent = ReportImageExporter.shareReportJpg(
+                            shareToLineContext,
+                            report,
+                            toLine = true,
+                            stockParts = rawSpareParts.value
+                        )
+                        val pm = shareToLineContext.packageManager
+                        val activities = pm.queryIntentActivities(shareIntent, 0)
+                        if (activities.isNotEmpty()) {
+                            shareToLineContext.startActivity(shareIntent)
+                        } else {
+                            val fallbackIntent = ReportImageExporter.shareReportJpg(
+                                shareToLineContext,
+                                report,
+                                toLine = false,
+                                stockParts = rawSpareParts.value
+                            )
+                            shareToLineContext.startActivity(Intent.createChooser(fallbackIntent, "แชร์ใบงานและรูปต้นฉบับเข้า LINE"))
+                        }
+                        showSnackbar("บันทึกใบงาน ${report.reportId} ซิงค์ข้อมูลลง Google Sheets & Drive และเตรียมส่งรูปเข้า LINE สำเร็จ!")
+                    } catch (e: Exception) {
+                        showSnackbar("บันทึกใบงาน ${report.reportId} สำเร็จ! (${e.message})")
+                    }
+                } else {
+                    if (syncResult.isSuccess) {
+                        showSnackbar("บันทึกใบงาน ${report.reportId} ซิงค์ลง Google Sheets & Drive และอัปเดตสต๊อกสำเร็จ!")
+                    } else {
+                        showSnackbar("บันทึกใบงาน ${report.reportId} และเซฟรูป .JPG ลงคลังภาพมือถือสำเร็จ!")
+                    }
+                }
+            } finally {
+                _isSyncing.value = false
+                onComplete()
             }
-            onComplete()
+        }
+    }
+
+    fun saveSparePart(part: SparePart, onSaved: (SparePart) -> Unit = {}) {
+        if (_isSyncing.value) return
+        viewModelScope.launch {
+            _isSyncing.value = true
+            try {
+                val (saved, synced) = repository.saveSparePart(part)
+                if (synced) {
+                    showSnackbar("บันทึกอะไหล่ ${saved.name} (${saved.id}) ซิงค์รูปอะไหล่ & QR Code ลง Google Drive สำเร็จ!")
+                } else {
+                    showSnackbar("บันทึกรายการอะไหล่ ${saved.name} (${saved.id}) พร้อมสร้าง QR Code สำเร็จ!")
+                }
+                onSaved(saved)
+            } finally {
+                _isSyncing.value = false
+            }
+        }
+    }
+
+    fun withdrawSpareParts(
+        entries: List<UsedSparePartEntry>,
+        operatorSummary: String = "",
+        machineName: String = "",
+        unitName: String = "",
+        remarks: String = "",
+        onError: (String) -> Unit = {},
+        onComplete: () -> Unit = {}
+    ) {
+        if (_isSyncing.value) return
+        viewModelScope.launch {
+            _isSyncing.value = true
+            try {
+                val result = repository.withdrawSpareParts(
+                    entries = entries,
+                    operator = operatorSummary,
+                    machineName = machineName,
+                    unitName = unitName,
+                    remarks = remarks
+                )
+                result.fold(
+                    onSuccess = {
+                        val totalItems = entries.sumOf { it.quantityUsed }
+                        val byWho = if (operatorSummary.isNotBlank()) " โดย $operatorSummary" else ""
+                        showSnackbar("✅ เบิกอะไหล่สำเร็จ (${entries.size} รายการ รวม $totalItems ชิ้น)$byWho และบันทึกลงแผ่นงาน 'รายการเบิกอะไหล่' แล้ว!")
+                        onComplete()
+                    },
+                    onFailure = { err ->
+                        val msg = err.message?.takeIf { it.isNotBlank() } ?: "เบิกอะไหล่ไม่สำเร็จ"
+                        showSnackbar("❌ เบิกอะไหล่ไม่สำเร็จ: $msg")
+                        onError(msg)
+                    }
+                )
+            } finally {
+                _isSyncing.value = false
+            }
+        }
+    }
+
+    fun deleteSparePart(id: String) {
+        if (_isSyncing.value) return
+        viewModelScope.launch {
+            _isSyncing.value = true
+            try {
+                val synced = repository.deleteSparePart(id)
+                if (synced) {
+                    showSnackbar("ลบรายการอะไหล่รหัส $id และอัปเดตฐานข้อมูล Google Sheets เรียบร้อยแล้ว")
+                } else {
+                    showSnackbar("ลบรายการอะไหล่รหัส $id เรียบร้อยแล้ว")
+                }
+            } finally {
+                _isSyncing.value = false
+            }
         }
     }
 
     fun deleteReport(id: String) {
+        if (_isSyncing.value) return
         viewModelScope.launch {
-            repository.deleteReport(id)
-            if (_activeReportId.value == id) {
-                _activeReportId.value = null
+            _isSyncing.value = true
+            try {
+                val synced = repository.deleteReport(id)
+                if (_activeReportId.value == id) {
+                    _activeReportId.value = null
+                }
+                _currentScreen.value = AppScreen.BROWSE
+                if (synced) {
+                    showSnackbar("ลบใบงาน $id และอัปเดตฐานข้อมูล Google Sheets เรียบร้อยแล้ว")
+                } else {
+                    showSnackbar("ลบใบงาน $id เรียบร้อยแล้ว")
+                }
+            } finally {
+                _isSyncing.value = false
             }
-            _currentScreen.value = AppScreen.BROWSE
-            showSnackbar("ลบใบงาน $id เรียบร้อยแล้ว")
         }
     }
 
     fun saveGasUrl(url: String) {
-        repository.saveGasUrl(url)
-        _gasUrl.value = url
-        showSnackbar("บันทึกการตั้งค่า Google Sheets เรียบร้อยแล้ว")
+        val cleanUrl = repository.saveGasUrl(url)
+        _gasUrl.value = cleanUrl
+        showSnackbar("บันทึกลิงก์ Web App URL ($cleanUrl) เรียบร้อยแล้ว")
+        syncFromGoogleSheets(silentOnError = false)
     }
 
-    fun syncFromGoogleSheets() {
+    fun testGasConnection(
+        rawUrl: String,
+        onResult: (Result<com.example.data.remote.GasReadResult>) -> Unit
+    ) {
+        viewModelScope.launch {
+            val res = repository.testGasConnection(rawUrl)
+            onResult(res)
+        }
+    }
+
+    fun syncFromGoogleSheets(silentOnError: Boolean = false) {
         viewModelScope.launch {
             _isSyncing.value = true
-            val res = repository.syncFromGoogleSheets()
-            _isSyncing.value = false
-            res.onSuccess { count ->
-                showSnackbar("ซิงค์สำเร็จ! อัปเดตข้อมูล $count รายการจาก Google Sheets")
-            }.onFailure { err ->
-                showSnackbar("เกิดข้อผิดพลาดในการซิงค์: ${err.message ?: "ไม่สามารถเชื่อมต่อได้"}")
+            try {
+                val res = repository.syncFromGoogleSheets()
+                res.onSuccess { count ->
+                    showSnackbar("ซิงค์สำเร็จ! อัปเดตข้อมูล $count รายการจาก Google Sheets")
+                }.onFailure { err ->
+                    if (!silentOnError) {
+                        showSnackbar("เกิดข้อผิดพลาดในการซิงค์: ${err.message ?: "ไม่สามารถเชื่อมต่อได้"}")
+                    }
+                }
+            } finally {
+                _isSyncing.value = false
             }
         }
     }
@@ -232,14 +430,20 @@ class ReportViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     suspend fun saveReportAsJpg(context: Context, report: TechnicianReport): File {
-        return ReportImageExporter.saveReportAsJpgFile(context, report)
+        return ReportImageExporter.saveReportAsJpgFile(context, report, stockParts = rawSpareParts.value)
     }
 
     suspend fun shareReportJpg(context: Context, report: TechnicianReport, toLine: Boolean): Intent {
-        return ReportImageExporter.shareReportJpg(context, report, toLine)
+        return ReportImageExporter.shareReportJpg(context, report, toLine, stockParts = rawSpareParts.value)
     }
 
     fun generateNewReportId(): String {
         return repository.generateNewReportId(rawReports.value.size)
+    }
+
+    fun generateNextSparePartId(): String {
+        val list = rawSpareParts.value
+        val maxNum = list.mapNotNull { it.id.removePrefix("SP-").toIntOrNull() }.maxOrNull() ?: list.size
+        return "SP-%03d".format(maxNum + 1)
     }
 }

@@ -22,7 +22,10 @@ data class TechnicianReport(
     val totalDurationMins: Int,
     val breakdownMins: Int,
     val spareParts: String,
+    val remarks: String = "-",
     val photosBeforeJson: String = "[]",
     val photosAfterJson: String = "[]",
+    val reportJpgUrl: String = "",
+    val createdTimestamp: String = "",
     val createdAt: Long = System.currentTimeMillis()
 )

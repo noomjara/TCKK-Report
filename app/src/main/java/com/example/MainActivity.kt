@@ -31,10 +31,12 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AddCircle
 import androidx.compose.material.icons.filled.BarChart
+import androidx.compose.material.icons.filled.Inventory2
 import androidx.compose.material.icons.filled.ListAlt
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Scaffold
@@ -68,11 +70,13 @@ import com.example.ui.screens.AnalyticsScreen
 import com.example.ui.screens.BrowseScreen
 import com.example.ui.screens.DetailReportScreen
 import com.example.ui.screens.EditReportScreen
+import com.example.ui.screens.SparePartsScreen
 import com.example.ui.theme.IndustrialSlate200
 import com.example.ui.theme.IndustrialSlate600
 import com.example.ui.theme.IndustrialSlate900
 import com.example.ui.theme.MyApplicationTheme
 import com.example.ui.theme.ScgpBlue
+import com.example.ui.theme.ScgpRed
 import com.example.ui.viewmodel.AppScreen
 import com.example.ui.viewmodel.ReportViewModel
 import kotlinx.coroutines.launch
@@ -97,6 +101,8 @@ fun MainAppContent(viewModel: ReportViewModel = viewModel()) {
     val snackbarMsg by viewModel.snackbarMessage.collectAsState()
     val gasUrl by viewModel.gasUrl.collectAsState()
     val isSyncing by viewModel.isSyncing.collectAsState()
+    val rawSpareParts by viewModel.rawSpareParts.collectAsState()
+    val lowStockCount = remember(rawSpareParts) { rawSpareParts.count { it.quantity < 2 } }
 
     var showSettingsModal by remember { mutableStateOf(false) }
     val snackbarHostState = remember { SnackbarHostState() }
@@ -147,6 +153,7 @@ fun MainAppContent(viewModel: ReportViewModel = viewModel()) {
         bottomBar = {
             BottomNavigationMenu(
                 currentScreen = currentScreen,
+                lowStockCount = lowStockCount,
                 onSelectScreen = { screen ->
                     if (screen == AppScreen.CREATE_EDIT) {
                         viewModel.openCreate()
@@ -198,6 +205,9 @@ fun MainAppContent(viewModel: ReportViewModel = viewModel()) {
                     AppScreen.DETAIL -> {
                         DetailReportScreen(viewModel = viewModel)
                     }
+                    AppScreen.SPARE_PARTS -> {
+                        SparePartsScreen(viewModel = viewModel)
+                    }
                     AppScreen.ANALYTICS -> {
                         AnalyticsScreen(viewModel = viewModel)
                     }
@@ -210,6 +220,7 @@ fun MainAppContent(viewModel: ReportViewModel = viewModel()) {
         SettingsModal(
             currentUrl = gasUrl,
             onSaveUrl = { viewModel.saveGasUrl(it) },
+            onTestConnection = { url, onResult -> viewModel.testGasConnection(url, onResult) },
             onDismiss = { showSettingsModal = false }
         )
     }
@@ -218,6 +229,7 @@ fun MainAppContent(viewModel: ReportViewModel = viewModel()) {
 @Composable
 fun BottomNavigationMenu(
     currentScreen: AppScreen,
+    lowStockCount: Int,
     onSelectScreen: (AppScreen) -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -232,7 +244,7 @@ fun BottomNavigationMenu(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 8.dp, vertical = 6.dp),
+                .padding(horizontal = 6.dp, vertical = 6.dp),
             horizontalArrangement = Arrangement.SpaceAround,
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -255,6 +267,16 @@ fun BottomNavigationMenu(
             )
 
             BottomNavItem(
+                title = "สต๊อกอะไหล่",
+                icon = Icons.Default.Inventory2,
+                isSelected = currentScreen == AppScreen.SPARE_PARTS,
+                badgeCount = lowStockCount,
+                onClick = { onSelectScreen(AppScreen.SPARE_PARTS) },
+                testTag = "nav_spare_parts",
+                modifier = Modifier.weight(1f)
+            )
+
+            BottomNavItem(
                 title = "สถิติ KPI",
                 icon = Icons.Default.BarChart,
                 isSelected = currentScreen == AppScreen.ANALYTICS,
@@ -273,7 +295,8 @@ fun BottomNavItem(
     isSelected: Boolean,
     onClick: () -> Unit,
     testTag: String,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    badgeCount: Int = 0
 ) {
     val pillBg by animateColorAsState(
         targetValue = if (isSelected) Color(0xFFEFF6FF) else Color.Transparent,
@@ -289,7 +312,7 @@ fun BottomNavItem(
         color = pillBg,
         shape = RoundedCornerShape(12.dp),
         modifier = modifier
-            .padding(horizontal = 4.dp)
+            .padding(horizontal = 2.dp)
             .clickable { onClick() }
             .testTag(testTag)
     ) {
@@ -300,18 +323,38 @@ fun BottomNavItem(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center
         ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = title,
-                tint = contentColor,
-                modifier = Modifier.size(21.dp)
-            )
+            Box(contentAlignment = Alignment.TopEnd) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = title,
+                    tint = contentColor,
+                    modifier = Modifier
+                        .padding(horizontal = 6.dp)
+                        .size(21.dp)
+                )
+                if (badgeCount > 0) {
+                    Box(
+                        modifier = Modifier
+                            .size(15.dp)
+                            .background(ScgpRed, CircleShape),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = badgeCount.toString(),
+                            color = Color.White,
+                            fontSize = 9.sp,
+                            fontWeight = FontWeight.Black
+                        )
+                    }
+                }
+            }
             Spacer(modifier = Modifier.height(2.dp))
             Text(
                 text = title,
-                fontSize = 11.sp,
+                fontSize = 10.sp,
                 fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                color = contentColor
+                color = contentColor,
+                maxLines = 1
             )
         }
     }

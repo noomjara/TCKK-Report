@@ -49,7 +49,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.data.model.SparePart
+import com.example.data.model.SparePartWithdrawalRecord
 import com.example.data.model.TckkConstants
+import com.example.data.model.TechnicianReport
 import com.example.ui.theme.ElectricBlueBrush
 import com.example.ui.theme.EmeraldGlowBrush
 import com.example.ui.theme.IndustrialSlate100
@@ -71,6 +74,8 @@ fun AnalyticsScreen(
     modifier: Modifier = Modifier
 ) {
     val reports by viewModel.rawReports.collectAsState()
+    val spareParts by viewModel.rawSpareParts.collectAsState()
+    val standaloneWithdrawals by viewModel.withdrawalHistory.collectAsState()
 
     val totalCount = reports.size
     val completedCount = reports.count { it.status == "ซ่อมเสร็จสมบูรณ์" }
@@ -183,7 +188,7 @@ fun AnalyticsScreen(
                         color = IndustrialSlate900
                     )
                     Text(
-                        text = "ข้อมูลประสิทธิภาพ รายบุคคล และเวลาเครื่องหยุดบำรุงรักษา",
+                        text = "ข้อมูลประสิทธิภาพ รายบุคคล สต๊อกอะไหล่ และเวลาเครื่องหยุดบำรุงรักษา",
                         fontSize = 11.sp,
                         color = IndustrialSlate600
                     )
@@ -632,6 +637,475 @@ fun AnalyticsScreen(
             }
         }
 
+        // Spare Parts Stock & Usage Summary Card (สรุปอะไหล่ + ประวัติการเบิกล่าสุด)
+        Card(
+            shape = RoundedCornerShape(16.dp),
+            colors = CardDefaults.cardColors(containerColor = Color.White),
+            border = BorderStroke(1.dp, IndustrialSlate200),
+            elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            val lowStockParts = remember(spareParts) { spareParts.filter { it.quantity < 2 } }
+            val totalStockUnits = remember(spareParts) { spareParts.sumOf { it.quantity } }
+
+            // Unified withdrawal & usage history from both standalone withdrawals ("เบิกอะไหล่") and maintenance reports ("ใบงานซ่อม")
+            val allWithdrawalHistory = remember(reports, standaloneWithdrawals, spareParts) {
+                val reportRecords = extractReportSparePartRecords(reports, spareParts)
+                (standaloneWithdrawals + reportRecords)
+                    .sortedWith(
+                        compareByDescending<SparePartWithdrawalRecord> { "${it.date} ${it.time}" }
+                            .thenByDescending { it.timestampMs }
+                    )
+            }
+
+            // Cumulative usage counts per spare part (matching by part ID or normalized part name)
+            val usedPartCounts = remember(allWithdrawalHistory, spareParts) {
+                val counts = mutableMapOf<String, Int>()
+                allWithdrawalHistory.forEach { rec ->
+                    val matchedPart = spareParts.find { p ->
+                        (rec.partId.isNotBlank() && p.id.equals(rec.partId, ignoreCase = true)) ||
+                            p.name.equals(rec.partName, ignoreCase = true)
+                    }
+                    val key = (matchedPart?.name ?: rec.partName).lowercase()
+                    counts[key] = (counts[key] ?: 0) + rec.quantityUsed
+                }
+                counts
+            }
+
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column {
+                        Text(
+                            text = "📦 สรุปสต๊อกและการใช้อะไหล่",
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = IndustrialSlate900
+                        )
+                        Text(
+                            text = "จำนวนอะไหล่คงเหลือในคลัง สถานะเหลือน้อย และประวัติการเบิกใช้งาน",
+                            fontSize = 11.sp,
+                            color = IndustrialSlate600
+                        )
+                    }
+
+                    Surface(
+                        color = Color(0xFFE0F2FE),
+                        shape = RoundedCornerShape(10.dp)
+                    ) {
+                        Text(
+                            text = "${spareParts.size} รายการ",
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = ScgpBlue,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                        )
+                    }
+                }
+
+                // 3 Mini Summary Boxes for Spare Parts
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Surface(
+                        color = Color(0xFFF8FAFC),
+                        shape = RoundedCornerShape(10.dp),
+                        border = BorderStroke(1.dp, IndustrialSlate200),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Column(modifier = Modifier.padding(10.dp)) {
+                            Text("รายการทั้งหมด", fontSize = 10.sp, color = IndustrialSlate600, fontWeight = FontWeight.Medium)
+                            Spacer(modifier = Modifier.height(2.dp))
+                            Text("${spareParts.size} รายการ", fontSize = 14.sp, fontWeight = FontWeight.Black, color = ScgpBlue)
+                        }
+                    }
+
+                    Surface(
+                        color = Color(0xFFECFDF5),
+                        shape = RoundedCornerShape(10.dp),
+                        border = BorderStroke(1.dp, Color(0xFFA7F3D0)),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Column(modifier = Modifier.padding(10.dp)) {
+                            Text("จำนวนคงเหลือรวม", fontSize = 10.sp, color = Color(0xFF065F46), fontWeight = FontWeight.Medium)
+                            Spacer(modifier = Modifier.height(2.dp))
+                            Text("$totalStockUnits ชิ้น", fontSize = 14.sp, fontWeight = FontWeight.Black, color = ScgpEmerald)
+                        }
+                    }
+
+                    Surface(
+                        color = if (lowStockParts.isNotEmpty()) Color(0xFFFFF1F2) else Color(0xFFF8FAFC),
+                        shape = RoundedCornerShape(10.dp),
+                        border = BorderStroke(
+                            1.dp,
+                            if (lowStockParts.isNotEmpty()) Color(0xFFFECDD3) else IndustrialSlate200
+                        ),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Column(modifier = Modifier.padding(10.dp)) {
+                            Text(
+                                text = "อะไหล่เหลือน้อย",
+                                fontSize = 10.sp,
+                                color = if (lowStockParts.isNotEmpty()) Color(0xFF9F1239) else IndustrialSlate600,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Spacer(modifier = Modifier.height(2.dp))
+                            Text(
+                                text = "${lowStockParts.size} รายการ",
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.Black,
+                                color = if (lowStockParts.isNotEmpty()) Color(0xFFBE123C) else IndustrialSlate800
+                            )
+                        }
+                    }
+                }
+
+                // Recent Withdrawal & Usage History Section (ประวัติการเบิกและการใช้อะไหล่ล่าสุด)
+                Surface(
+                    color = Color(0xFFF8FAFC),
+                    shape = RoundedCornerShape(12.dp),
+                    border = BorderStroke(1.dp, Color(0xFFBFDBFE)),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Column(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Text(
+                                text = "🕒 ประวัติการเบิกและการใช้อะไหล่ล่าสุด",
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = ScgpBlue,
+                                maxLines = 1
+                            )
+                            Surface(
+                                color = Color(0xFFE0F2FE),
+                                shape = RoundedCornerShape(8.dp)
+                            ) {
+                                Text(
+                                    text = "รวม ${allWithdrawalHistory.size} รายการ",
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = ScgpBlue,
+                                    maxLines = 1,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                )
+                            }
+                        }
+
+                        if (allWithdrawalHistory.isEmpty()) {
+                            Text(
+                                text = "ยังไม่มีประวัติการเบิกใช้อะไหล่",
+                                fontSize = 12.sp,
+                                color = IndustrialSlate600
+                            )
+                        } else {
+                            allWithdrawalHistory.take(8).forEach { rec ->
+                                val isDirectWithdraw = rec.sourceType == "WITHDRAW"
+                                Surface(
+                                    color = Color.White,
+                                    shape = RoundedCornerShape(10.dp),
+                                    border = BorderStroke(1.dp, IndustrialSlate200),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Column(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = 10.dp, vertical = 8.dp),
+                                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        // Top Row: Source Badge on Left, Date & Time horizontally at Top-Right Corner
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Surface(
+                                                color = if (isDirectWithdraw) Color(0xFFD1FAE5) else Color(0xFFE0F2FE),
+                                                shape = RoundedCornerShape(6.dp)
+                                            ) {
+                                                Text(
+                                                    text = if (isDirectWithdraw) "📤 เบิกอะไหล่" else "📋 ใบงาน ${rec.referenceId}",
+                                                    fontSize = 10.sp,
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = if (isDirectWithdraw) Color(0xFF065F46) else ScgpBlue,
+                                                    maxLines = 1,
+                                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                                )
+                                            }
+
+                                            Spacer(modifier = Modifier.width(6.dp))
+
+                                            Text(
+                                                text = "${rec.date} ${rec.time}".trim(),
+                                                fontSize = 11.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                color = IndustrialSlate700,
+                                                maxLines = 1
+                                            )
+                                        }
+
+                                        // Second Row: Part Name/Model on Left + Quantity Withdrawn Badge on Right
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Text(
+                                                text = buildString {
+                                                    if (rec.partId.isNotBlank()) append("${rec.partId} • ")
+                                                    append(rec.partName)
+                                                    if (rec.modelNumber.isNotBlank() && rec.modelNumber != "-") {
+                                                        append(" (รุ่น/รหัส: ${rec.modelNumber})")
+                                                    }
+                                                },
+                                                fontSize = 12.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                color = IndustrialSlate900,
+                                                modifier = Modifier.weight(1f)
+                                            )
+
+                                            Spacer(modifier = Modifier.width(8.dp))
+
+                                            Surface(
+                                                color = Color(0xFFFEF3C7),
+                                                shape = RoundedCornerShape(8.dp),
+                                                border = BorderStroke(1.dp, Color(0xFFFDE68A))
+                                            ) {
+                                                Text(
+                                                    text = "เบิก ${rec.quantityUsed} ${rec.unit}",
+                                                    fontSize = 11.sp,
+                                                    fontWeight = FontWeight.Black,
+                                                    color = Color(0xFF92400E),
+                                                    maxLines = 1,
+                                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                                )
+                                            }
+                                        }
+
+                                        val metaParts = buildList {
+                                            if (rec.operator.isNotBlank() && rec.operator != "-") {
+                                                add("ผู้เบิก: ${rec.operator}")
+                                            }
+                                            val machineUnit = listOf(rec.machineName, rec.unitName)
+                                                .filter { it.isNotBlank() && it != "-" }
+                                                .joinToString(" / ")
+                                            if (machineUnit.isNotBlank()) {
+                                                add("เครื่องจักร: $machineUnit")
+                                            }
+                                            if (rec.remarks.isNotBlank() && rec.remarks != "-") {
+                                                add("หมายเหตุ: ${rec.remarks}")
+                                            }
+                                        }
+                                        if (metaParts.isNotEmpty()) {
+                                            Text(
+                                                text = metaParts.joinToString(" • "),
+                                                fontSize = 11.sp,
+                                                color = IndustrialSlate700
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                Text(
+                    text = "รายการอะไหล่คงเหลือในคลังและประวัติเบิกล่าสุดรายชิ้น:",
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = IndustrialSlate800
+                )
+
+                // Detailed list of all spare parts with remaining stock, cumulative usage, and latest history
+                spareParts.forEach { part ->
+                    val isLow = part.quantity < 2
+                    val usedQty = usedPartCounts[part.name.lowercase()] ?: 0
+                    val latestPartRecord = allWithdrawalHistory.firstOrNull { rec ->
+                        (rec.partId.isNotBlank() && rec.partId.equals(part.id, ignoreCase = true)) ||
+                            rec.partName.equals(part.name, ignoreCase = true)
+                    }
+
+                    Surface(
+                        color = if (isLow) Color(0xFFFFFAFA) else Color(0xFFF8FAFC),
+                        shape = RoundedCornerShape(10.dp),
+                        border = BorderStroke(
+                            1.dp,
+                            if (isLow) Color(0xFFFDA4AF) else IndustrialSlate200
+                        ),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Surface(
+                                        color = if (isLow) Color(0xFFBE123C) else ScgpBlue,
+                                        shape = RoundedCornerShape(6.dp)
+                                    ) {
+                                        Text(
+                                            text = part.id,
+                                            color = Color.White,
+                                            fontSize = 10.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                        )
+                                    }
+                                    Text(
+                                        text = part.name,
+                                        fontSize = 13.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = if (isLow) Color(0xFF881337) else IndustrialSlate900
+                                    )
+                                }
+                                Spacer(modifier = Modifier.height(3.dp))
+                                Text(
+                                    text = "รุ่น/เบอร์/รหัส: ${part.modelNumber.ifBlank { "-" }}",
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = IndustrialSlate800
+                                )
+                                Text(
+                                    text = "จุดเก็บ: ${part.location} • เบิกใช้งานสะสม: $usedQty ${part.unit}",
+                                    fontSize = 11.sp,
+                                    color = IndustrialSlate600
+                                )
+                                if (latestPartRecord != null) {
+                                    val byOp = if (latestPartRecord.operator.isNotBlank()) " โดย ${latestPartRecord.operator}" else ""
+                                    val onMac = if (latestPartRecord.machineName.isNotBlank()) " (${latestPartRecord.machineName})" else ""
+                                    Text(
+                                        text = "🕒 ประวัติล่าสุด: ${latestPartRecord.date} ${latestPartRecord.time} • เบิก ${latestPartRecord.quantityUsed} ${latestPartRecord.unit}$byOp$onMac",
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = ScgpBlue
+                                    )
+                                } else {
+                                    Text(
+                                        text = "🕒 ประวัติล่าสุด: ยังไม่มีประวัติการเบิกใช้งาน",
+                                        fontSize = 11.sp,
+                                        color = IndustrialSlate600
+                                    )
+                                }
+                            }
+
+                            Spacer(modifier = Modifier.width(8.dp))
+
+                            Surface(
+                                color = if (isLow) Color(0xFFFFE4E6) else Color(0xFFD1FAE5),
+                                shape = RoundedCornerShape(12.dp)
+                            ) {
+                                Text(
+                                    text = "คงเหลือ ${part.quantity} ${part.unit}",
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Black,
+                                    color = if (isLow) Color(0xFF9F1239) else Color(0xFF065F46),
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
         Spacer(modifier = Modifier.height(24.dp))
     }
+}
+
+private fun extractReportSparePartRecords(
+    reports: List<TechnicianReport>,
+    stockParts: List<SparePart>
+): List<SparePartWithdrawalRecord> {
+    val records = mutableListOf<SparePartWithdrawalRecord>()
+    val modelTagRegex = Regex("\\s*\\[(?:รุ่น/เบอร์/รหัส|รุ่น):\\s*(.*?)\\]\\s*")
+    val newFormatRegex = Regex("^(.*?)\\s*\\(ใช้ไป\\s*(\\d+)\\s*([^\\s•,)]+)(?:\\s*(?:•\\s*)?คงเหลือ\\s*(\\d+))?.*\\)$")
+    val oldFormatRegex = Regex("^(.*?)\\s*\\((\\d+)\\s*([^)]+)\\)$")
+
+    reports.forEach { r ->
+        val raw = r.spareParts.trim()
+        if (raw.isEmpty() || raw == "-" || raw == "ไม่มี") return@forEach
+
+        raw.split(",").map { it.trim() }.filter { it.isNotEmpty() && it != "-" }.forEachIndexed { idx, token ->
+            var workingToken = token
+            var extractedModel = ""
+            val modelMatch = modelTagRegex.find(workingToken)
+            if (modelMatch != null) {
+                extractedModel = modelMatch.groupValues[1].trim()
+                workingToken = workingToken.replace(modelTagRegex, " ").trim()
+            }
+
+            var partName = workingToken
+            var qty = 1
+            var unit = "ตัว"
+            var remain = -1
+
+            val newMatch = newFormatRegex.find(workingToken)
+            val oldMatch = if (newMatch == null) oldFormatRegex.find(workingToken) else null
+
+            when {
+                newMatch != null -> {
+                    partName = newMatch.groupValues[1].trim()
+                    qty = newMatch.groupValues[2].toIntOrNull()?.coerceAtLeast(1) ?: 1
+                    unit = newMatch.groupValues[3].trim().ifBlank { "ตัว" }
+                    remain = newMatch.groupValues[4].toIntOrNull() ?: -1
+                }
+                oldMatch != null -> {
+                    partName = oldMatch.groupValues[1].trim()
+                    qty = oldMatch.groupValues[2].toIntOrNull()?.coerceAtLeast(1) ?: 1
+                    unit = oldMatch.groupValues[3].trim().ifBlank { "ตัว" }
+                }
+            }
+
+            val stockMatch = stockParts.find {
+                it.name.equals(partName, ignoreCase = true) ||
+                    it.id.equals(partName, ignoreCase = true)
+            }
+
+            records.add(
+                SparePartWithdrawalRecord(
+                    id = "REP-${r.reportId}-$idx",
+                    partId = stockMatch?.id.orEmpty(),
+                    partName = stockMatch?.name ?: partName,
+                    modelNumber = extractedModel.ifBlank { stockMatch?.modelNumber.orEmpty() },
+                    quantityUsed = qty,
+                    unit = stockMatch?.unit ?: unit,
+                    remainingQty = remain,
+                    operator = r.operator,
+                    machineName = r.machineName,
+                    unitName = r.unit,
+                    remarks = if (r.remarks != "-") r.remarks else "",
+                    date = r.reportDate,
+                    time = r.reportTime,
+                    sourceType = "REPORT",
+                    referenceId = r.reportId,
+                    timestampMs = 0L
+                )
+            )
+        }
+    }
+    return records
 }
